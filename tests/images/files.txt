@@ -13,8 +13,8 @@ Inode count:              8192
 Block count:              32768
 Reserved block count:     1638
 Overhead clusters:        6924
-Free blocks:              25629
-Free inodes:              8173
+Free blocks:              25432
+Free inodes:              8172
 First block:              1
 Block size:               1024
 Fragment size:            1024
@@ -32,7 +32,7 @@ Mount count:              0
 Maximum mount count:      -1
 Last checked:             Mon Dec  1 00:00:00 2025
 Check interval:           0 (<none>)
-Lifetime writes:          486 kB
+Lifetime writes:          685 kB
 Reserved blocks uid:      0 (user root)
 Reserved blocks gid:      0 (group root)
 First inode:              11
@@ -44,7 +44,7 @@ Default directory hash:   half_md4
 Directory Hash Seed:      5e6d7c8b-0a1b-4c2d-9e3f-405162738495
 Journal backup:           inode blocks
 Checksum type:            crc32c
-Checksum:                 0x0b53a130
+Checksum:                 0x5011e4a7
 Checksum seed:            0xaebb268a
 Orphan file inode:        12
 Journal features:         (none)

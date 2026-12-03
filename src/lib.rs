@@ -3,8 +3,9 @@
 //!
 //! So far: a filesystem opened from a [`Disk`] ([`Filesystem::open`]),
 //! its superblock and its block groups' descriptors checked, as Linux
-//! checks them when it mounts one; and its inodes, read and checked
-//! ([`Filesystem::inode`]).
+//! checks them when it mounts one; its inodes, read and checked
+//! ([`Filesystem::inode`]); and files' data, through extents or ext2's
+//! block maps ([`Filesystem::read_at`], [`Filesystem::map`]).
 //!
 //! The on-disk format, as the Linux kernel documents it:
 //! <https://docs.kernel.org/filesystems/ext4/>.
@@ -21,6 +22,7 @@ mod crc32c;
 mod disk;
 mod error;
 pub mod features;
+mod file;
 mod filesystem;
 pub mod group;
 pub mod inode;
@@ -29,6 +31,7 @@ pub mod superblock;
 pub use disk::{Disk, PastEnd};
 pub use error::Error;
 pub use features::Features;
+pub use file::Mapped;
 pub use filesystem::Filesystem;
 pub use group::Group;
 pub use inode::{Inode, Kind, Timestamp};

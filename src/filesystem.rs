@@ -12,8 +12,8 @@ use crate::{Disk, Error, Superblock};
 
 /// An ext4 filesystem, on a disk.
 pub struct Filesystem<D> {
-    disk: D,
-    superblock: Superblock,
+    pub(crate) disk: D,
+    pub(crate) superblock: Superblock,
     /// The groups' descriptors, as read: `s_desc_size` bytes each.
     descriptors: Vec<u8>,
 }
@@ -164,14 +164,14 @@ impl<D: Disk> Filesystem<D> {
     }
 
     /// Where byte `within` of block `block` is, from the start.
-    fn offset(&self, block: u64, within: u64) -> Result<u64, Error<D::Error>> {
+    pub(crate) fn offset(&self, block: u64, within: u64) -> Result<u64, Error<D::Error>> {
         block
             .checked_mul(u64::from(self.superblock.block_size()))
             .and_then(|start| start.checked_add(within))
             .ok_or(Error::Corrupt("a block number"))
     }
 
-    fn read(&self, offset: u64, buffer: &mut [u8]) -> Result<(), Error<D::Error>> {
+    pub(crate) fn read(&self, offset: u64, buffer: &mut [u8]) -> Result<(), Error<D::Error>> {
         self.disk.read(offset, buffer).map_err(Error::Disk)
     }
 }

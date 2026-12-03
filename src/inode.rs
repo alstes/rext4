@@ -146,8 +146,7 @@ impl Inode {
     /// checksum's halves taken as 0. Only the low 16 bits, if the high
     /// half's field isn't there.
     pub(crate) fn checksums(&self, superblock: &Superblock) -> (u32, u32) {
-        let mut seed = crc32c(superblock.checksum_seed(), &self.number.to_le_bytes());
-        seed = crc32c(seed, &self.generation().to_le_bytes());
+        let seed = self.checksum_seed(superblock);
         let raw = &self.raw[..];
         let mut crc = crc32c(seed, &raw[..CHECKSUM_LOW]);
         crc = crc32c(crc, &[0, 0]);
@@ -167,6 +166,14 @@ impl Inode {
             crc &= 0xffff;
         }
         (kept, crc)
+    }
+
+    /// Where the checksums of its inode and its own metadata, its extent
+    /// tree's blocks, start: CRC32C from the filesystem's seed, over its
+    /// number and its generation (Linux's `ei->i_csum_seed`).
+    pub(crate) fn checksum_seed(&self, superblock: &Superblock) -> u32 {
+        let seed = crc32c(superblock.checksum_seed(), &self.number.to_le_bytes());
+        crc32c(seed, &self.generation().to_le_bytes())
     }
 
     /// Its mode: what kind of file it is, and its permissions.

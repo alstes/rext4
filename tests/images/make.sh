@@ -27,17 +27,22 @@ mkdir tree tree/folder
 printf "Hello, ext4!\n" > tree/hello.txt
 printf "#!/bin/sh\necho hi\n" > tree/script.sh
 printf "Further down.\n" > tree/folder/nested.txt
-seq 1 30000 > tree/numbers.txt
+seq 1 60000 > tree/numbers.txt
+# Twenty 1 KiB blocks, each its number, zero-padded, with holes between:
+# more extents than fit in the inode, so a tree.
+for i in $(seq 0 19); do
+	printf "%01024d" $i | dd of=tree/sparse bs=1024 seek=$((i * 2)) conv=notrunc 2>/dev/null
+done
 : > tree/empty
 ln -s hello.txt tree/link
-chmod 644 tree/hello.txt tree/folder/nested.txt tree/numbers.txt
+chmod 644 tree/hello.txt tree/folder/nested.txt tree/numbers.txt tree/sparse
 chmod 755 tree/script.sh tree/folder
 chmod 4750 tree/empty
 chown 1000:1000 tree/hello.txt tree/folder tree/folder/nested.txt
 chown 0:100 tree/script.sh
 touch -h -d "2025-11-30 12:34:56" tree/link
 touch -d "2025-11-30 12:34:56" tree/hello.txt tree/script.sh tree/folder/nested.txt
-touch -d "1969-07-20 20:17:40" tree/numbers.txt
+touch -d "1969-07-20 20:17:40" tree/numbers.txt tree/sparse
 touch -d "2040-01-01 00:00:00" tree/empty
 touch -d "2025-11-29 08:00:00" tree/folder tree
 
@@ -49,10 +54,13 @@ mkfs.ext4 -q $uuid $options -L rext4 -b 4096 4k.img 8M
 mkfs.ext4 -q $uuid $options -L rext4 -b 1024 1k.img 8M
 # Files, in four block groups.
 mkfs.ext4 -q $uuid $options -L files -b 1024 -d tree files.img 32M
-# The same, as ext4 was made before metadata_csum (e2fsprogs 1.43,
-# 2016): 32-bit block numbers, so smaller group descriptors, with
-# uninit_bg'"'"'s checksums, CRC16.
-mkfs.ext4 -q $uuid $options -L old -b 1024 -O ^64bit,^metadata_csum,^metadata_csum_seed,uninit_bg \
+# The same, closer to ext3, as ext4 was made before metadata_csum
+# (e2fsprogs 1.43, 2016): 32-bit block numbers, so smaller group
+# descriptors, with uninit_bg'"'"'s checksums, CRC16; files'"'"' blocks in
+# ext2 and 3'"'"'s block maps, not extents; each group'"'"'s bitmaps and table
+# in the group, without flex_bg.
+mkfs.ext4 -q $uuid $options -L old -b 1024 \
+	-O ^64bit,^metadata_csum,^metadata_csum_seed,^extent,^flex_bg,uninit_bg \
 	-d tree old.img 32M
 
 for image in 4k 1k files old; do
@@ -61,10 +69,11 @@ for image in 4k 1k files old; do
 	gzip -9n < $image.img > /out/$image.img.gz
 done
 for image in files old; do
-	for path in "<7>" "<8>" / /hello.txt /script.sh /folder /folder/nested.txt /numbers.txt /empty /link; do
+	for path in "<7>" "<8>" / /hello.txt /script.sh /folder /folder/nested.txt /numbers.txt /sparse /empty /link; do
 		echo "== $path"
-		# Block lists cut short: the resize inode'"'"'s is 15 KB.
-		debugfs -R "stat $path" $image.img 2>/dev/null | cut -c1-200
+		# The resize inode'"'"'s block list cut short: it'"'"'s 15 KB.
+		if [ "$path" = "<7>" ]; then cut="cut -c1-200"; else cut=cat; fi
+		debugfs -R "stat $path" $image.img 2>/dev/null | $cut
 	done > /out/$image.inodes.txt
 done
 '

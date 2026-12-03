@@ -82,7 +82,7 @@ fn as_debugfs_says(name: &str) {
         check(&filesystem.inode(number).unwrap(), said);
         checked += 1;
     }
-    assert_eq!(checked, 10);
+    assert_eq!(checked, 11);
 }
 
 /// Today's ext4: inode checksums, CRC32C.

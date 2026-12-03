@@ -3,7 +3,7 @@ Last mounted on:          <not available>
 Filesystem UUID:          6f2a1c3e-8b4d-4e5f-a617-28394a5b6c7d
 Filesystem magic number:  0xEF53
 Filesystem revision #:    1 (dynamic)
-Filesystem features:      has_journal ext_attr resize_inode dir_index orphan_file filetype extent flex_bg sparse_super large_file huge_file uninit_bg dir_nlink extra_isize
+Filesystem features:      has_journal ext_attr resize_inode dir_index orphan_file filetype sparse_super large_file huge_file uninit_bg dir_nlink extra_isize
 Filesystem flags:         signed_directory_hash 
 Default mount options:    user_xattr acl
 Filesystem state:         clean
@@ -13,8 +13,8 @@ Inode count:              8192
 Block count:              32768
 Reserved block count:     1638
 Overhead clusters:        6540
-Free blocks:              26013
-Free inodes:              8173
+Free blocks:              25795
+Free inodes:              8172
 First block:              1
 Block size:               1024
 Fragment size:            1024
@@ -23,7 +23,6 @@ Blocks per group:         8192
 Fragments per group:      8192
 Inodes per group:         2048
 Inode blocks per group:   512
-Flex block group size:    16
 Filesystem created:       Mon Dec  1 00:00:00 2025
 Last mount time:          n/a
 Last write time:          Mon Dec  1 00:00:00 2025
@@ -31,7 +30,7 @@ Mount count:              0
 Maximum mount count:      -1
 Last checked:             Mon Dec  1 00:00:00 2025
 Check interval:           0 (<none>)
-Lifetime writes:          357 kB
+Lifetime writes:          4673 kB
 Reserved blocks uid:      0 (user root)
 Reserved blocks gid:      0 (group root)
 First inode:              11

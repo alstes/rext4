@@ -11,25 +11,27 @@ Fragment:  Address: 0    Number: 0    Size: 0
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
 BLOCKS:
-(DIND):2199, (IND):3, (524):8195, (525):24579, (IND):4, (780):8196, (781):24580, (IND):5, (1036):8197, (1037):24581, (IND):6, (1292):8198, (1293):24582, (IND):7, (1548):8199, (1549):24583, (IND):8, (1
+(DIND):657, (IND):3, (524):8195, (525):24579, (IND):4, (780):8196, (781):24580, (IND):5, (1036):8197, (1037):24581, (IND):6, (1292):8198, (1293):24582, (IND):7, (1548):8199, (1549):24583, (IND):8, (18
 TOTAL: 382
 
 == <8>
-Inode: 8   Type: regular    Mode:  0600   Flags: 0x80000
+Inode: 8   Type: regular    Mode:  0600   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
 User:     0   Group:     0   Project:     0   Size: 4194304
 File ACL: 0
-Links: 1   Blockcount: 8192
+Links: 1   Blockcount: 8226
 Fragment:  Address: 0    Number: 0    Size: 0
  ctime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
  atime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
  mtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-EXTENTS:
-(0-4095):16385-20480
+BLOCKS:
+(0-11):658-669, (IND):670, (12-267):671-926, (DIND):927, (IND):928, (268-523):929-1184, (IND):1185, (524-779):1186-1441, (IND):1442, (780-1035):1443-1698, (IND):1699, (1036-1291):1700-1955, (IND):1956, (1292-1547):1957-2212, (IND):2213, (1548-1803):2214-2469, (IND):2470, (1804-2059):2471-2726, (IND):2727, (2060-2315):2728-2983, (IND):2984, (2316-2571):2985-3240, (IND):3241, (2572-2827):3242-3497, (IND):3498, (2828-3083):3499-3754, (IND):3755, (3084-3339):3756-4011, (IND):4012, (3340-3595):4013-4268, (IND):4269, (3596-3851):4270-4525, (IND):4526, (3852-4095):4527-4770
+TOTAL: 4113
+
 == /
-Inode: 2   Type: directory    Mode:  0755   Flags: 0x80000
+Inode: 2   Type: directory    Mode:  0755   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
 User:     0   Group:     0   Project:     0   Size: 1024
 File ACL: 0
@@ -40,91 +42,120 @@ Fragment:  Address: 0    Number: 0    Size: 0
  mtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-EXTENTS:
-(0):2186
+BLOCKS:
+(0):644
+TOTAL: 1
+
 == /hello.txt
-Inode: 16   Type: regular    Mode:  0644   Flags: 0x80000
+Inode: 16   Type: regular    Mode:  0644   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
 User:  1000   Group:  1000   Project:     0   Size: 13
 File ACL: 0
 Links: 1   Blockcount: 2
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b1112c5:00000000 -- Thu Dec  3 06:57:09 2026
- atime: 0x6b1112c5:00000000 -- Thu Dec  3 06:57:09 2026
+ ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ atime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
  mtime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-EXTENTS:
-(0):2234
+BLOCKS:
+(0):4806
+TOTAL: 1
+
 == /script.sh
-Inode: 19   Type: regular    Mode:  0755   Flags: 0x80000
+Inode: 19   Type: regular    Mode:  0755   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
 User:     0   Group:   100   Project:     0   Size: 18
 File ACL: 0
 Links: 1   Blockcount: 2
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b1112c5:00000000 -- Thu Dec  3 06:57:09 2026
- atime: 0x6b1112c5:00000000 -- Thu Dec  3 06:57:09 2026
+ ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ atime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
  mtime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-EXTENTS:
-(0):2400
+BLOCKS:
+(0):5151
+TOTAL: 1
+
 == /folder
-Inode: 14   Type: directory    Mode:  0755   Flags: 0x20080000
+Inode: 14   Type: directory    Mode:  0755   Flags: 0x20000000
 Generation: 0    Version: 0x00000000:00000000
 User:  1000   Group:  1000   Project:     0   Size: 1024
 File ACL: 0
 Links: 2   Blockcount: 2
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b1112c5:00000000 -- Thu Dec  3 06:57:09 2026
- atime: 0x6b1112c5:00000000 -- Thu Dec  3 06:57:09 2026
+ ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ atime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
  mtime: 0x692aa800:00000000 -- Sat Nov 29 08:00:00 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-EXTENTS:
-(0):2232
+BLOCKS:
+(0):4804
+TOTAL: 1
+
 == /folder/nested.txt
-Inode: 15   Type: regular    Mode:  0644   Flags: 0x80000
+Inode: 15   Type: regular    Mode:  0644   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
 User:  1000   Group:  1000   Project:     0   Size: 14
 File ACL: 0
 Links: 1   Blockcount: 2
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b1112c5:00000000 -- Thu Dec  3 06:57:09 2026
- atime: 0x6b1112c5:00000000 -- Thu Dec  3 06:57:09 2026
+ ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ atime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
  mtime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-EXTENTS:
-(0):2233
+BLOCKS:
+(0):4805
+TOTAL: 1
+
 == /numbers.txt
-Inode: 18   Type: regular    Mode:  0644   Flags: 0x80000
+Inode: 18   Type: regular    Mode:  0644   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
-User:     0   Group:     0   Project:     0   Size: 168894
+User:     0   Group:     0   Project:     0   Size: 348894
 File ACL: 0
-Links: 1   Blockcount: 330
+Links: 1   Blockcount: 688
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b1112c5:00000000 -- Thu Dec  3 06:57:09 2026
- atime: 0x6b1112c5:00000000 -- Thu Dec  3 06:57:09 2026
+ ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ atime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
  mtime: 0xff2795e4:00000000 -- Thu Aug 27 02:45:56 2105
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-EXTENTS:
-(0-164):2235-2399
+BLOCKS:
+(0-11):4807-4818, (IND):4819, (12-267):4820-5075, (DIND):5076, (IND):5077, (268-340):5078-5150
+TOTAL: 344
+
+== /sparse
+Inode: 20   Type: regular    Mode:  0644   Flags: 0x0
+Generation: 0    Version: 0x00000000:00000000
+User:     0   Group:     0   Project:     0   Size: 39936
+File ACL: 0
+Links: 1   Blockcount: 42
+Fragment:  Address: 0    Number: 0    Size: 0
+ ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ atime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ mtime: 0xff2795e4:00000000 -- Thu Aug 27 02:45:56 2105
+crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
+Size of extra inode fields: 32
+BLOCKS:
+(0):5152, (2):5153, (4):5154, (6):5155, (8):5156, (10):5157, (IND):5158, (12):5159, (14):5160, (16):5161, (18):5162, (20):5163, (22):5164, (24):5165, (26):5166, (28):5167, (30):5168, (32):5169, (34):5170, (36):5171, (38):5172
+TOTAL: 21
+
 == /empty
-Inode: 13   Type: regular    Mode:  04750   Flags: 0x80000
+Inode: 13   Type: regular    Mode:  04750   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
 User:     0   Group:     0   Project:     0   Size: 0
 File ACL: 0
 Links: 1   Blockcount: 0
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b1112c5:00000000 -- Thu Dec  3 06:57:09 2026
+ ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
  atime: 0x7fffffff:00000000 -- Tue Jan 19 03:14:07 2038
  mtime: 0x7fffffff:00000000 -- Tue Jan 19 03:14:07 2038
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-EXTENTS:
+BLOCKS:
+
 == /link
 Inode: 17   Type: symlink    Mode:  0777   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
@@ -132,8 +163,8 @@ User:     0   Group:     0   Project:     0   Size: 9
 File ACL: 0
 Links: 1   Blockcount: 0
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b1112c5:00000000 -- Thu Dec  3 06:57:09 2026
- atime: 0x6b1112c5:00000000 -- Thu Dec  3 06:57:09 2026
+ ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ atime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
  mtime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
