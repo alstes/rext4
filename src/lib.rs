@@ -9,8 +9,9 @@
 //! linear and hashed ([`Filesystem::read_dir`], [`Filesystem::find`]);
 //! and paths, through symbolic links ([`Filesystem::resolve`]). Opened
 //! to write, from a [`Writable`] disk, as Linux mounts one read-write
-//! ([`Filesystem::open_to_write`], [`Filesystem::close`]), without a
-//! journal for now: files' data written ([`Filesystem::write_at`]) and
+//! ([`Filesystem::open_to_write`], [`Filesystem::close`]), its journal
+//! replayed first ([`Filesystem::recover`]), and each change written
+//! through it, a transaction: files' data written ([`Filesystem::write_at`]) and
 //! cut or grown ([`Filesystem::set_len`]), through extents; new files,
 //! folders and symbolic links ([`Filesystem::create_file`],
 //! [`Filesystem::create_directory`], [`Filesystem::create_symlink`]),
@@ -52,6 +53,7 @@ mod remove;
 mod rename;
 mod replay;
 pub mod superblock;
+mod transaction;
 mod write;
 
 pub use directory::Entry;

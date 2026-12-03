@@ -3,8 +3,7 @@
 
 mod common;
 
-use rext4::features::compat;
-use rext4::{Clock, Error, Features, Filesystem, Timestamp};
+use rext4::{Clock, Error, Filesystem, Timestamp};
 
 /// The time the tests write at: 2026-12-03 12:00 UTC.
 const NOW: i64 = 1_796_299_200;
@@ -68,21 +67,6 @@ fn plain_opened_and_closed() {
 #[test]
 fn plain_old_opened_and_closed() {
     opened_and_closed("plain-old");
-}
-
-/// With a journal, not yet: refused, by name, before anything's written.
-#[test]
-fn journal_refused() {
-    let mut image = common::image("files");
-    let before = image.clone();
-    assert_eq!(
-        Filesystem::open_to_write(&mut image[..], clock()).err(),
-        Some(Error::Unsupported(Features {
-            compat: compat::HAS_JOURNAL,
-            ..Features::default()
-        }))
-    );
-    assert!(image == before, "written to");
 }
 
 /// Opened only to read, it can't be closed as written: nothing changes.

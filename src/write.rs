@@ -291,6 +291,16 @@ impl<D: Writable> Filesystem<D> {
         offset: u64,
         data: &[u8],
     ) -> Result<usize, Error<D::Error>> {
+        self.transaction(|filesystem| filesystem.write_at_now(inode, offset, data))
+    }
+
+    /// What `write_at` does, the change not yet committed.
+    fn write_at_now(
+        &mut self,
+        inode: &mut Inode,
+        offset: u64,
+        data: &[u8],
+    ) -> Result<usize, Error<D::Error>> {
         self.writable_file(inode)?;
         if data.is_empty() {
             return Ok(0);
@@ -402,7 +412,7 @@ impl<D: Writable> Filesystem<D> {
             if at.is_multiple_of(block_size) && piece.len() as u64 == block_size {
                 // Whole blocks, as many as follow: written at once.
                 let whole = (to - at) / block_size * block_size;
-                self.write(
+                self.write_data(
                     disk,
                     &data[(at - offset) as usize..(at - offset + whole) as usize],
                 )?;
@@ -415,7 +425,7 @@ impl<D: Writable> Filesystem<D> {
             }
             let within = (at % block_size) as usize;
             buffer[within..within + piece.len()].copy_from_slice(piece);
-            self.write(disk, &buffer)?;
+            self.write_data(disk, &buffer)?;
             at += piece.len() as u64;
         }
         Ok(())
@@ -425,6 +435,11 @@ impl<D: Writable> Filesystem<D> {
     /// the blocks past its end given back, and the rest of its last block
     /// zeroed, so it reads as zeros if it grows again; longer, a hole.
     pub fn set_len(&mut self, inode: &mut Inode, size: u64) -> Result<(), Error<D::Error>> {
+        self.transaction(|filesystem| filesystem.set_len_now(inode, size))
+    }
+
+    /// What `set_len` does, the change not yet committed.
+    fn set_len_now(&mut self, inode: &mut Inode, size: u64) -> Result<(), Error<D::Error>> {
         self.writable_file(inode)?;
         let block_size = u64::from(self.superblock.block_size());
         if size.div_ceil(block_size) > BLOCKS_END {
@@ -463,7 +478,7 @@ impl<D: Writable> Filesystem<D> {
             {
                 let block = extent.start + u64::from(extent.length) - 1;
                 let zeros = vec![0; (block_size - within) as usize];
-                self.write(self.offset(block, within)?, &zeros)?;
+                self.write_data(self.offset(block, within)?, &zeros)?;
             }
             if !cut.is_empty() {
                 tree_blocks = self.store_extents(inode, &extents, &tree)?;

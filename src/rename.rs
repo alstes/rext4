@@ -21,6 +21,16 @@ impl<D: Writable> Filesystem<D> {
         name: &[u8],
         inode: &mut Inode,
     ) -> Result<(), Error<D::Error>> {
+        self.transaction(|filesystem| filesystem.link_now(parent, name, inode))
+    }
+
+    /// What `link` does, the change not yet committed.
+    fn link_now(
+        &mut self,
+        parent: &mut Inode,
+        name: &[u8],
+        inode: &mut Inode,
+    ) -> Result<(), Error<D::Error>> {
         if inode.kind() == Some(Kind::Directory) {
             return Err(Error::IsDirectory);
         }
@@ -42,6 +52,17 @@ impl<D: Writable> Filesystem<D> {
     /// two folders may be the same; if they aren't, pass different
     /// inodes, each the folder's own.
     pub fn rename(
+        &mut self,
+        from_parent: &mut Inode,
+        from: &[u8],
+        to_parent: &mut Inode,
+        to: &[u8],
+    ) -> Result<(), Error<D::Error>> {
+        self.transaction(|filesystem| filesystem.rename_now(from_parent, from, to_parent, to))
+    }
+
+    /// What `rename` does, the change not yet committed.
+    fn rename_now(
         &mut self,
         from_parent: &mut Inode,
         from: &[u8],

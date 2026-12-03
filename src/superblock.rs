@@ -39,11 +39,12 @@ const READ_INCOMPAT: u32 = incompat::FILETYPE
 
 /// The features of each set rext4 writes: a filesystem with any other
 /// is only read, as Linux mounts one with a `ro_compat` feature it
-/// doesn't know only read-only. `has_journal` waits for rext4's journal;
-/// `mmp`, multiple-mount protection, for its block kept up to date while
-/// mounted; `orphan_present`, for the orphans to be dealt with first.
+/// doesn't know only read-only. `mmp`, multiple-mount protection, waits
+/// for its block kept up to date while mounted; `orphan_present`, for
+/// the orphans to be dealt with first; `fast_commit`, for its log.
 pub const WRITE_COMPAT: u32 = compat::DIR_PREALLOC
     | compat::IMAGIC_INODES
+    | compat::HAS_JOURNAL
     | compat::EXT_ATTR
     | compat::RESIZE_INODE
     | compat::DIR_INDEX
@@ -384,12 +385,17 @@ impl Superblock {
     }
 
     /// Mounted to be written, at `now`, as Linux's `ext4_setup_super`
-    /// marks it: no longer clean, without a journal, until it's
-    /// unmounted, so that if it never is, `fsck.ext4` looks at it; a
-    /// mount more; its time. Its state as it was, for the unmount.
+    /// marks it: without a journal, no longer clean until it's unmounted,
+    /// so that if it never is, `fsck.ext4` looks at it; with one, needing
+    /// recovery, so that its journal is replayed; a mount more; its time.
+    /// Its state as it was, for the unmount.
     pub(crate) fn mount_to_write(&mut self, now: u64) -> u16 {
         let state = self.u16_at(0x3a);
-        self.set_u16(0x3a, state & !STATE_CLEAN);
+        if self.journal_inode().is_some() {
+            self.set_u32(0x60, self.features().incompat | incompat::RECOVER);
+        } else {
+            self.set_u16(0x3a, state & !STATE_CLEAN);
+        }
         // `s_max_mnt_count`, signed: -1 for never, 0 for not said.
         if self.u16_at(0x36) == 0 {
             self.set_u16(0x36, DEFAULT_MOST_MOUNTS);
@@ -414,6 +420,7 @@ impl Superblock {
     /// it was mounted, so clean if it was.
     pub(crate) fn unmount(&mut self, state: u16) {
         self.set_u16(0x3a, state);
+        self.set_u32(0x60, self.features().incompat & !incompat::RECOVER);
     }
 
     /// Ready to be written, at `now`, as Linux's `ext4_commit_super`: its

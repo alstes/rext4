@@ -67,13 +67,25 @@ fn run(name: &str, image: &[u8], command: &[&str]) -> std::process::Output {
         }
     });
     let folder = folder();
-    std::fs::write(format!("{folder}/{name}.img"), image).unwrap();
-    std::process::Command::new("podman")
+    let path = format!("{folder}/{name}.img");
+    std::fs::write(&path, image).unwrap();
+    let output = std::process::Command::new("podman")
         .args(["run", "--rm", "-v", &format!("{folder}:/images"), E2FSPROGS])
         .args(command)
         .arg(format!("/images/{name}.img"))
         .output()
-        .unwrap()
+        .unwrap();
+    // As the tool left it, for `changed_by`; then gone, as the images
+    // are 32 MiB each.
+    let left = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    LEFT.with(|cell| *cell.borrow_mut() = left);
+    output
+}
+
+std::thread_local! {
+    /// The image as the last tool run on this thread left it.
+    static LEFT: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// What e2fsprogs' `command` says of `image`, all it writes, and whether
@@ -121,12 +133,12 @@ pub fn debugfs(name: &str, image: &[u8], request: &str) -> Vec<u8> {
 pub fn debugfs_changed(name: &str, image: &[u8], request: &str) -> Vec<u8> {
     let (fine, said) = e2fsprogs(name, image, &["debugfs", "-w", "-R", request]);
     assert!(fine, "debugfs -w {request} of {name}: {said}");
-    std::fs::read(format!("{}/{name}.img", folder())).unwrap()
+    LEFT.with(|cell| cell.take())
 }
 
 /// `image`, as e2fsprogs' `command` leaves it, whatever it says: as
 /// `e2fsck -fyD` optimises its folders, hashing those bigger than a block.
 pub fn changed_by(name: &str, image: &[u8], command: &[&str]) -> Vec<u8> {
     run(name, image, command);
-    std::fs::read(format!("{}/{name}.img", folder())).unwrap()
+    LEFT.with(|cell| cell.take())
 }

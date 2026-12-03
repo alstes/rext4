@@ -24,6 +24,9 @@ pub struct Filesystem<D> {
     pub(crate) descriptors: Vec<u8>,
     /// If it's opened to write: how.
     pub(crate) writing: Option<Writing>,
+    /// The blocks the transaction under way has changed, as they are
+    /// now, by their numbers: not yet on the disk.
+    pub(crate) pending: alloc::collections::BTreeMap<u64, Vec<u8>>,
 }
 
 /// A filesystem opened to write.
@@ -34,6 +37,8 @@ pub(crate) struct Writing {
     /// The last generation given a new inode: each next from it, as
     /// xorshift's, from the time it was opened, as Linux's are random.
     pub(crate) generation: u32,
+    /// Its journal, if it has one: changes go through it.
+    pub(crate) journal: Option<crate::Journal>,
 }
 
 impl<D: Disk> Filesystem<D> {
@@ -54,6 +59,7 @@ impl<D: Disk> Filesystem<D> {
             superblock,
             descriptors,
             writing: None,
+            pending: alloc::collections::BTreeMap::new(),
         };
         for number in 0..groups as u32 {
             filesystem.check_group(number)?;
@@ -207,8 +213,25 @@ impl<D: Disk> Filesystem<D> {
             .ok_or(Error::Corrupt("a block number"))
     }
 
+    /// Read from the disk, as the transaction under way has changed it.
     pub(crate) fn read(&self, offset: u64, buffer: &mut [u8]) -> Result<(), Error<D::Error>> {
-        self.disk.read(offset, buffer).map_err(Error::Disk)
+        self.disk.read(offset, buffer).map_err(Error::Disk)?;
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        let block_size = u64::from(self.superblock.block_size());
+        let end = offset + buffer.len() as u64;
+        for block in offset / block_size..end.div_ceil(block_size) {
+            if let Some(changed) = self.pending.get(&block) {
+                let start = (block * block_size).max(offset);
+                let stop = ((block + 1) * block_size).min(end);
+                buffer[(start - offset) as usize..(stop - offset) as usize].copy_from_slice(
+                    &changed[(start - block * block_size) as usize
+                        ..(stop - block * block_size) as usize],
+                );
+            }
+        }
+        Ok(())
     }
 }
 
@@ -220,10 +243,23 @@ impl<D: Writable> Filesystem<D> {
     /// if it never is, as after a power cut, `fsck.ext4` looks at it.
     /// `clock` says what time it is, for the times written.
     pub fn open_to_write(disk: D, clock: Clock) -> Result<Self, Error<D::Error>> {
-        let mut filesystem = Self::open(disk)?;
+        let filesystem = Self::open(disk)?;
         let unwritable = filesystem.superblock.unwritable();
+        let unwritable = crate::Features {
+            incompat: unwritable.incompat & !crate::features::incompat::RECOVER,
+            ..unwritable
+        };
         if !unwritable.is_empty() {
             return Err(Error::Unsupported(unwritable));
+        }
+        // A journal left with changes replayed first, as Linux's mount.
+        let disk = Self::recover(filesystem.disk)?;
+        let mut filesystem = Self::open(disk)?;
+        let journal = filesystem.journal()?;
+        if let Some(journal) = &journal
+            && journal.features().0 & crate::journal::features::CHECKSUM != 0
+        {
+            return Err(Error::NotWritable("a journal with jbd2's first checksums"));
         }
         let now = seconds(clock());
         let state = filesystem.superblock.mount_to_write(now);
@@ -233,6 +269,7 @@ impl<D: Writable> Filesystem<D> {
             state,
             clock,
             generation,
+            journal,
         });
         filesystem.commit()?;
         Ok(filesystem)
@@ -250,7 +287,8 @@ impl<D: Writable> Filesystem<D> {
     }
 
     /// Write the superblock, sealed, as Linux's `ext4_commit_super`, and
-    /// make sure it's on the disk.
+    /// make sure it's on the disk: straight there, not through the
+    /// journal, as when Linux mounts and unmounts.
     fn commit(&mut self) -> Result<(), Error<D::Error>> {
         let now = self.now()?;
         self.superblock.seal(seconds(now));

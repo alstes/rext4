@@ -73,7 +73,40 @@ impl<D: Writable> Filesystem<D> {
         self.write(at, &bytes)
     }
 
+    /// Write metadata: with a journal, into the transaction under way,
+    /// block by block; without, straight to the disk.
     pub(crate) fn write(&mut self, offset: u64, data: &[u8]) -> Result<(), Error<D::Error>> {
+        let Some(writing) = &self.writing else {
+            return Err(Error::ReadOnly);
+        };
+        if writing.journal.is_none() {
+            return self.disk.write(offset, data).map_err(Error::Disk);
+        }
+        let block_size = u64::from(self.superblock.block_size());
+        let end = offset + data.len() as u64;
+        for block in offset / block_size..end.div_ceil(block_size) {
+            let mut bytes = match self.pending.get(&block) {
+                Some(bytes) => bytes.clone(),
+                None => {
+                    let mut bytes = vec![0; block_size as usize];
+                    self.disk
+                        .read(block * block_size, &mut bytes)
+                        .map_err(Error::Disk)?;
+                    bytes
+                }
+            };
+            let start = (block * block_size).max(offset);
+            let stop = ((block + 1) * block_size).min(end);
+            bytes[(start - block * block_size) as usize..(stop - block * block_size) as usize]
+                .copy_from_slice(&data[(start - offset) as usize..(stop - offset) as usize]);
+            self.pending.insert(block, bytes);
+        }
+        Ok(())
+    }
+
+    /// Write a file's data: straight to the disk, before the transaction
+    /// that points at it commits, as Linux's ordered mode, its default.
+    pub(crate) fn write_data(&mut self, offset: u64, data: &[u8]) -> Result<(), Error<D::Error>> {
         if self.writing.is_none() {
             return Err(Error::ReadOnly);
         }

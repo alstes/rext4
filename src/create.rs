@@ -72,6 +72,17 @@ impl<D: Writable> Filesystem<D> {
         permissions: u16,
         owner: (u32, u32),
     ) -> Result<Inode, Error<D::Error>> {
+        self.transaction(|filesystem| filesystem.create_file_now(parent, name, permissions, owner))
+    }
+
+    /// What `create_file` does, the change not yet committed.
+    fn create_file_now(
+        &mut self,
+        parent: &mut Inode,
+        name: &[u8],
+        permissions: u16,
+        owner: (u32, u32),
+    ) -> Result<Inode, Error<D::Error>> {
         self.check_new_name(parent, name)?;
         let mut inode = self.new_inode(parent, Kind::Regular, permissions, owner, 1)?;
         let made = (|| {
@@ -86,6 +97,19 @@ impl<D: Writable> Filesystem<D> {
     /// and `..`; two entries leading to it, its own `.` and its name, and
     /// one more to `parent`, its `..`.
     pub fn create_directory(
+        &mut self,
+        parent: &mut Inode,
+        name: &[u8],
+        permissions: u16,
+        owner: (u32, u32),
+    ) -> Result<Inode, Error<D::Error>> {
+        self.transaction(|filesystem| {
+            filesystem.create_directory_now(parent, name, permissions, owner)
+        })
+    }
+
+    /// What `create_directory` does, the change not yet committed.
+    fn create_directory_now(
         &mut self,
         parent: &mut Inode,
         name: &[u8],
@@ -120,6 +144,17 @@ impl<D: Writable> Filesystem<D> {
     /// A new symbolic link, `name`, in folder `parent`, to `target`: in
     /// its inode if shorter than 60 bytes, else in a block.
     pub fn create_symlink(
+        &mut self,
+        parent: &mut Inode,
+        name: &[u8],
+        target: &[u8],
+        owner: (u32, u32),
+    ) -> Result<Inode, Error<D::Error>> {
+        self.transaction(|filesystem| filesystem.create_symlink_now(parent, name, target, owner))
+    }
+
+    /// What `create_symlink` does, the change not yet committed.
+    fn create_symlink_now(
         &mut self,
         parent: &mut Inode,
         name: &[u8],

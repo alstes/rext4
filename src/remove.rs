@@ -21,6 +21,11 @@ impl<D: Writable> Filesystem<D> {
     /// `unlink`: its inode's links one fewer, and if none are left, its
     /// blocks and itself given back. `IsDirectory` for a folder.
     pub fn remove_file(&mut self, parent: &mut Inode, name: &[u8]) -> Result<(), Error<D::Error>> {
+        self.transaction(|filesystem| filesystem.remove_file_now(parent, name))
+    }
+
+    /// What `remove_file` does, the change not yet committed.
+    fn remove_file_now(&mut self, parent: &mut Inode, name: &[u8]) -> Result<(), Error<D::Error>> {
         let (mut inode, _) = self.entry_to_remove(parent, name)?;
         if inode.kind() == Some(Kind::Directory) {
             return Err(Error::IsDirectory);
@@ -40,6 +45,15 @@ impl<D: Writable> Filesystem<D> {
     /// its blocks and inode given back, and `parent`'s links one fewer,
     /// for its `..`. `NotEmpty` if it has entries but `.` and `..`.
     pub fn remove_directory(
+        &mut self,
+        parent: &mut Inode,
+        name: &[u8],
+    ) -> Result<(), Error<D::Error>> {
+        self.transaction(|filesystem| filesystem.remove_directory_now(parent, name))
+    }
+
+    /// What `remove_directory` does, the change not yet committed.
+    fn remove_directory_now(
         &mut self,
         parent: &mut Inode,
         name: &[u8],
