@@ -40,8 +40,9 @@ const READ_INCOMPAT: u32 = incompat::FILETYPE
 /// The features of each set rext4 writes: a filesystem with any other
 /// is only read, as Linux mounts one with a `ro_compat` feature it
 /// doesn't know only read-only. `mmp`, multiple-mount protection, waits
-/// for its block kept up to date while mounted; `orphan_present`, for
-/// the orphans to be dealt with first; `fast_commit`, for its log.
+/// for its block kept up to date while mounted; `fast_commit`, for its
+/// log. `orphan_present`, orphans perhaps listed, they're given back as
+/// it's opened, as Linux's mount does.
 pub const WRITE_COMPAT: u32 = compat::DIR_PREALLOC
     | compat::IMAGIC_INODES
     | compat::HAS_JOURNAL
@@ -65,7 +66,8 @@ pub const WRITE_RO_COMPAT: u32 = ro_compat::SPARSE_SUPER
     | ro_compat::GDT_CSUM
     | ro_compat::DIR_NLINK
     | ro_compat::EXTRA_ISIZE
-    | ro_compat::METADATA_CSUM;
+    | ro_compat::METADATA_CSUM
+    | ro_compat::ORPHAN_PRESENT;
 
 /// How many mounts before `fsck.ext4` checks it, if it says none at all:
 /// Linux's `EXT4_DFL_MAX_MNT_COUNT`.
@@ -393,6 +395,10 @@ impl Superblock {
         let state = self.u16_at(0x3a);
         if self.journal_inode().is_some() {
             self.set_u32(0x60, self.features().incompat | incompat::RECOVER);
+            // Orphans may be listed in the orphan file while it's open.
+            if self.features().compat & compat::ORPHAN_FILE != 0 {
+                self.set_u32(0x64, self.features().ro_compat | ro_compat::ORPHAN_PRESENT);
+            }
         } else {
             self.set_u16(0x3a, state & !STATE_CLEAN);
         }
@@ -421,6 +427,22 @@ impl Superblock {
     pub(crate) fn unmount(&mut self, state: u16) {
         self.set_u16(0x3a, state);
         self.set_u32(0x60, self.features().incompat & !incompat::RECOVER);
+        self.set_u32(0x64, self.features().ro_compat & !ro_compat::ORPHAN_PRESENT);
+    }
+
+    /// The first orphan in the list, `s_last_orphan`: 0 for none.
+    pub fn last_orphan(&self) -> u32 {
+        self.u32_at(0xe8)
+    }
+
+    /// The first orphan in the list changed.
+    pub(crate) fn set_last_orphan(&mut self, number: u32) {
+        self.set_u32(0xe8, number);
+    }
+
+    /// The orphan file's inode, `s_orphan_file_inum`.
+    pub fn orphan_file_inode(&self) -> u32 {
+        self.u32_at(0x280)
     }
 
     /// Ready to be written, at `now`, as Linux's `ext4_commit_super`: its

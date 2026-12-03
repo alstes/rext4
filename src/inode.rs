@@ -354,6 +354,17 @@ impl Inode {
         self.set_u32(0x14, now.seconds as u32);
     }
 
+    /// The next orphan in the list from the superblock: kept where its
+    /// deletion time would be, as Linux's `NEXT_ORPHAN`.
+    pub(crate) fn next_orphan(&self) -> u32 {
+        self.u32_at(0x14)
+    }
+
+    /// The next orphan changed.
+    pub(crate) fn set_next_orphan(&mut self, number: u32) {
+        self.set_u32(0x14, number);
+    }
+
     /// No extended attributes' block: 0 at 0x68 and 0x76.
     pub(crate) fn clear_attributes_block(&mut self) {
         self.set_u32(0x68, 0);

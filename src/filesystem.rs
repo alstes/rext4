@@ -27,6 +27,11 @@ pub struct Filesystem<D> {
     /// The blocks the transaction under way has changed, as they are
     /// now, by their numbers: not yet on the disk.
     pub(crate) pending: alloc::collections::BTreeMap<u64, Vec<u8>>,
+    /// The inodes someone has open, and how many times (`hold`).
+    pub(crate) held: alloc::collections::BTreeMap<u32, u32>,
+    /// The inodes held when their last name went, kept until released:
+    /// where each is listed.
+    pub(crate) orphans: alloc::collections::BTreeMap<u32, crate::orphan::Orphan>,
 }
 
 /// A filesystem opened to write.
@@ -60,6 +65,8 @@ impl<D: Disk> Filesystem<D> {
             descriptors,
             writing: None,
             pending: alloc::collections::BTreeMap::new(),
+            held: alloc::collections::BTreeMap::new(),
+            orphans: alloc::collections::BTreeMap::new(),
         };
         for number in 0..groups as u32 {
             filesystem.check_group(number)?;
@@ -89,8 +96,16 @@ impl<D: Disk> Filesystem<D> {
     }
 
     /// Inode `number`, read and checked, as Linux's `__ext4_iget` checks
-    /// it: there, in use, its checksum right.
+    /// it: there, in use, its checksum right. One removed while held is
+    /// still there (`hold`).
     pub fn inode(&self, number: u32) -> Result<Inode, Error<D::Error>> {
+        self.read_inode(number, self.held.contains_key(&number))
+    }
+
+    /// Inode `number`, as `inode` reads it; if `orphan`, it may have no
+    /// links and a deletion time, which an orphan in the list from the
+    /// superblock has, the next one's number.
+    pub(crate) fn read_inode(&self, number: u32, orphan: bool) -> Result<Inode, Error<D::Error>> {
         let superblock = &self.superblock;
         if number == 0 || number > superblock.inodes() {
             return Err(Error::Corrupt("an inode number"));
@@ -125,7 +140,7 @@ impl<D: Disk> Filesystem<D> {
         }
         // No directory entry leads to it, and it isn't an orphan, still
         // open when it was deleted: deleted, or never used.
-        if inode.links() == 0 && (inode.mode() == 0 || inode.deleted() != 0) {
+        if inode.links() == 0 && (inode.mode() == 0 || (inode.deleted() != 0 && !orphan)) {
             return Err(Error::Corrupt("a deleted inode"));
         }
         Ok(inode)
@@ -272,6 +287,9 @@ impl<D: Writable> Filesystem<D> {
             journal,
         });
         filesystem.commit()?;
+        // What a power cut left on the orphan list given back, as Linux's
+        // mount does.
+        filesystem.clean_orphans()?;
         Ok(filesystem)
     }
 
@@ -279,6 +297,9 @@ impl<D: Writable> Filesystem<D> {
     /// unmounted, clean if it was when opened, as Linux's unmount, and
     /// everything written made sure of. Its disk back.
     pub fn close(mut self) -> Result<D, Error<D::Error>> {
+        if self.writing.is_some() {
+            self.give_back_all()?;
+        }
         if let Some(writing) = &self.writing {
             self.superblock.unmount(writing.state);
             self.commit()?;

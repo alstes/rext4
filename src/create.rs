@@ -226,6 +226,10 @@ impl<D: Writable> Filesystem<D> {
         if parent.kind() != Some(Kind::Directory) {
             return Err(Error::NotDirectory);
         }
+        // A folder removed while held: nothing more goes in, as Linux's.
+        if parent.links() == 0 {
+            return Err(Error::NotFound);
+        }
         if name.is_empty()
             || name.len() > 255
             || name == b"."

@@ -136,6 +136,12 @@ pub fn debugfs_changed(name: &str, image: &[u8], request: &str) -> Vec<u8> {
     LEFT.with(|cell| cell.take())
 }
 
+/// `image` as e2fsprogs' `command` left it, and what it said.
+pub fn changed_and_said(name: &str, image: &[u8], command: &[&str]) -> (Vec<u8>, String) {
+    let (_, said) = e2fsprogs(name, image, command);
+    (LEFT.with(|cell| cell.take()), said)
+}
+
 /// `image`, as e2fsprogs' `command` leaves it, whatever it says: as
 /// `e2fsck -fyD` optimises its folders, hashing those bigger than a block.
 pub fn changed_by(name: &str, image: &[u8], command: &[&str]) -> Vec<u8> {

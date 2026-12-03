@@ -48,6 +48,7 @@ pub mod hash;
 mod hashed;
 pub mod inode;
 pub mod journal;
+mod orphan;
 mod path;
 mod remove;
 mod rename;

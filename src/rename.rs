@@ -133,13 +133,13 @@ impl<D: Writable> Filesystem<D> {
             if replaced.kind() == Some(Kind::Directory) {
                 // Its `..` gone from its parent; then the folder itself.
                 self.uncount(to_parent);
-                self.evict(&mut replaced)?;
+                self.drop_inode(&mut replaced)?;
             } else if replaced.links() > 1 {
                 replaced.set_links(replaced.links() - 1);
                 replaced.set_changed(now);
                 self.write_inode(&mut replaced)?;
             } else {
-                self.evict(&mut replaced)?;
+                self.drop_inode(&mut replaced)?;
             }
         }
         if is_folder && !same_parent {

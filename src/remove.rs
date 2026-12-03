@@ -2,9 +2,8 @@
 //! `ext4_unlink` and `ext4_rmdir`: the entry taken out of its folder,
 //! and the inode's links one fewer; with none left, its blocks and the
 //! inode given back, as Linux's `ext4_evict_inode` does once nothing
-//! has the file open. rext4 doesn't know what's open: whoever uses it
-//! keeps a removed file's inode while it's open, and removes it after,
-//! if it wants Unix's way.
+//! has the file open: one held open (`hold`) is kept, an orphan, until
+//! it's released (`orphan.rs`).
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -38,7 +37,7 @@ impl<D: Writable> Filesystem<D> {
             inode.set_changed(now);
             return self.write_inode(&mut inode);
         }
-        self.evict(&mut inode)
+        self.drop_inode(&mut inode)
     }
 
     /// Remove `name`, an empty folder, from folder `parent`, as `rmdir`:
@@ -70,7 +69,7 @@ impl<D: Writable> Filesystem<D> {
             return Err(Error::NotEmpty);
         }
         self.delete_entry(parent, name)?;
-        self.evict(&mut inode)?;
+        self.drop_inode(&mut inode)?;
         // As Linux's `ext4_dec_count`: a folder's count never below 2,
         // and 1, past the most, kept.
         let links = parent.links();

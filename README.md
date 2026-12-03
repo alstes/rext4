@@ -68,6 +68,9 @@ filled by Linux, read by rext4; and what rext4 writes, checked by
    3. ✅ Writing through it: each change a transaction, the power cut at
       moments all through, replayed by rext4 and by Linux, whole each
       time (2026-12-03).
+   4. ✅ Files removed while open, kept until closed, as orphans, in the
+      orphan file or the old list, as Linux keeps them; after a power cut,
+      given back on opening, as Linux's mount does (2026-12-03).
 
 ## Testing
 
