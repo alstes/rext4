@@ -9,6 +9,7 @@
 //! `fs/ext4/ext4.h`; the kernel's documentation:
 //! <https://docs.kernel.org/filesystems/ext4/inodes.html>.
 
+use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::crc32c::crc32c;
@@ -293,6 +294,64 @@ impl Inode {
     /// When it was deleted, if it was: 0 if not.
     pub fn deleted(&self) -> u32 {
         self.u32_at(0x14)
+    }
+
+    /// A new inode, `number`, never used: a file of kind `mode` says,
+    /// owned by `owner`, user and group, made `now`, with `links` entries
+    /// leading to it; its generation `generation`, for its checksum's seed
+    /// and NFS; the fields after the first 128 bytes as long as Linux
+    /// makes them (`s_want_extra_isize`, at least 32), if there's room.
+    /// Its data, none: the caller's to set.
+    pub(crate) fn fresh(
+        superblock: &Superblock,
+        number: u32,
+        mode: u16,
+        owner: (u32, u32),
+        links: u16,
+        now: Timestamp,
+        generation: u32,
+    ) -> Self {
+        let size = superblock.inode_size() as usize;
+        let mut inode = Inode::new(superblock, number, vec![0; size]);
+        if size > OLD_SIZE {
+            let wanted = superblock.wanted_extra_size().max(32) as usize;
+            inode.set_u16(0x80, wanted.min(size - OLD_SIZE) as u16);
+        }
+        inode.set_u16(0x00, mode);
+        inode.set_u16(0x02, owner.0 as u16);
+        inode.set_u16(0x78, (owner.0 >> 16) as u16);
+        inode.set_u16(0x18, owner.1 as u16);
+        inode.set_u16(0x7a, (owner.1 >> 16) as u16);
+        inode.set_u16(0x1a, links);
+        inode.set_u32(0x64, generation);
+        inode.set_time(0x08, 0x8c, now);
+        inode.set_time(0x0c, 0x84, now);
+        inode.set_time(0x10, 0x88, now);
+        inode.set_time(0x90, 0x94, now);
+        inode
+    }
+
+    /// Its flags changed.
+    pub(crate) fn set_flags(&mut self, flags: u32) {
+        self.set_u32(0x20, flags);
+    }
+
+    /// How many entries lead to it changed.
+    pub(crate) fn set_links(&mut self, links: u16) {
+        self.set_u16(0x1a, links);
+    }
+
+    /// Deleted at `now`, as Linux's `ext4_evict_inode` leaves it: no
+    /// entries leading to it, and when, in 32 bits.
+    pub(crate) fn set_deleted(&mut self, now: Timestamp) {
+        self.set_u16(0x1a, 0);
+        self.set_u32(0x14, now.seconds as u32);
+    }
+
+    /// Its inode changed at `now`.
+    #[allow(dead_code)] // Files removed, next (README, step 5.5).
+    pub(crate) fn set_changed(&mut self, now: Timestamp) {
+        self.set_time(0x0c, 0x84, now);
     }
 
     /// Its size changed.

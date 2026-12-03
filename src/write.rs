@@ -200,8 +200,42 @@ impl<D: Writable> Filesystem<D> {
         Ok(blocks)
     }
 
+    /// Add a block to the end of `inode`'s data, holding `data`, a
+    /// block's worth: as a folder grows. Its size a block more.
+    pub(crate) fn add_block(
+        &mut self,
+        inode: &mut Inode,
+        data: &[u8],
+    ) -> Result<(), Error<D::Error>> {
+        if inode.flags() & flags::EXTENTS == 0 {
+            return Err(Error::NotWritable(
+                "a file through block maps, as ext2 and 3 kept them",
+            ));
+        }
+        let block_size = u64::from(self.superblock.block_size());
+        let block = inode.size().div_ceil(block_size);
+        if block >= BLOCKS_END {
+            return Err(Error::TooBig);
+        }
+        let (mut extents, tree) = self.extents(inode)?;
+        let goal = extents.last().map_or_else(
+            || self.inode_goal(inode),
+            |extent| extent.start + u64::from(extent.length),
+        );
+        let (start, _) = self.allocate_blocks(goal, 1)?;
+        self.write(self.offset(start, 0)?, data)?;
+        extents.push(Extent {
+            first: block as u32,
+            start,
+            length: 1,
+            unwritten: false,
+        });
+        let tree = self.store_extents(inode, &extents, &tree)?;
+        self.finish(inode, &extents, tree, (block + 1) * block_size)
+    }
+
     /// Where a file's first blocks go: its inode's group's first.
-    fn inode_goal(&self, inode: &Inode) -> u64 {
+    pub(crate) fn inode_goal(&self, inode: &Inode) -> u64 {
         let group = (inode.number() - 1) / self.superblock.inodes_per_group();
         self.superblock.group_start(group)
     }

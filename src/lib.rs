@@ -11,7 +11,9 @@
 //! to write, from a [`Writable`] disk, as Linux mounts one read-write
 //! ([`Filesystem::open_to_write`], [`Filesystem::close`]), without a
 //! journal for now: files' data written ([`Filesystem::write_at`]) and
-//! cut or grown ([`Filesystem::set_len`]), through extents.
+//! cut or grown ([`Filesystem::set_len`]), through extents; new files,
+//! folders and symbolic links ([`Filesystem::create_file`],
+//! [`Filesystem::create_directory`], [`Filesystem::create_symlink`]).
 //!
 //! The on-disk format, as the Linux kernel documents it:
 //! <https://docs.kernel.org/filesystems/ext4/>.
@@ -23,8 +25,6 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
-// Inodes aren't taken until files are made (README, step 5.4).
-#[allow(dead_code)]
 mod allocate;
 /// The integration tests' helpers, for the crate's own tests too.
 #[cfg(test)]
@@ -32,6 +32,7 @@ mod allocate;
 mod common;
 mod crc16;
 mod crc32c;
+mod create;
 mod directory;
 mod disk;
 mod error;

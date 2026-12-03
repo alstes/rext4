@@ -41,14 +41,14 @@ pub struct Entry {
 type Found<'a> = (u32, &'a [u8], Option<Kind>);
 
 /// The smallest entry: 8 bytes before the name, rounded up to 4.
-const fn entry_size(name: usize) -> usize {
+pub(crate) const fn entry_size(name: usize) -> usize {
     (8 + name + 3) & !3
 }
 
 /// The checksum's entry, at the end of each block with `metadata_csum`.
-const TAIL: usize = 12;
+pub(crate) const TAIL: usize = 12;
 /// The kind its entry says, where a file's kind would be.
-const TAIL_MARK: u8 = 0xde;
+pub(crate) const TAIL_MARK: u8 = 0xde;
 
 /// An index's entries: 8 bytes, a hash and a block; the first's hash's
 /// place holding how many entries there are room for, and how many there
@@ -135,7 +135,7 @@ impl<D: Disk> Filesystem<D> {
     }
 
     /// How many blocks a folder has.
-    fn directory_blocks(&self, directory: &Inode) -> Result<u32, Error<D::Error>> {
+    pub(crate) fn directory_blocks(&self, directory: &Inode) -> Result<u32, Error<D::Error>> {
         let blocks = directory
             .size()
             .div_ceil(u64::from(self.superblock.block_size()));
@@ -144,7 +144,7 @@ impl<D: Disk> Filesystem<D> {
 
     /// A folder's block `number`, or `None` for a hole, which Linux
     /// passes over.
-    fn directory_block(
+    pub(crate) fn directory_block(
         &self,
         directory: &Inode,
         number: u32,
@@ -198,7 +198,7 @@ impl<D: Disk> Filesystem<D> {
     /// `__ext4_check_dir_entry` checks it: long enough, for its name too,
     /// a multiple of 4, inside the block, not leaving less than an entry
     /// at its end, and its inode one there is.
-    fn entry_length(&self, block: &[u8], at: usize) -> Result<usize, Error<D::Error>> {
+    pub(crate) fn entry_length(&self, block: &[u8], at: usize) -> Result<usize, Error<D::Error>> {
         if at + 8 > block.len() {
             return Err(Error::Corrupt("a folder's entry"));
         }
@@ -233,7 +233,11 @@ impl<D: Disk> Filesystem<D> {
     /// A block of entries' checksum, with `metadata_csum`: in its last
     /// entry, CRC32C from the folder's inode's seed over the block before
     /// it (Linux's `ext4_dirblock_csum_verify`).
-    fn check_entries_block(&self, directory: &Inode, block: &[u8]) -> Result<(), Error<D::Error>> {
+    pub(crate) fn check_entries_block(
+        &self,
+        directory: &Inode,
+        block: &[u8],
+    ) -> Result<(), Error<D::Error>> {
         if !self.superblock.has_metadata_checksums() {
             return Ok(());
         }
@@ -474,7 +478,7 @@ impl<D: Disk> Filesystem<D> {
 /// An entry's length, as kept: in 16 bits, so with 64 KiB blocks, a
 /// whole block's is 0 or 65535, and longer ones carry their top bits in
 /// the bottom two (Linux's `ext4_rec_len_from_disk`).
-fn record_length(kept: u16, block_size: usize) -> usize {
+pub(crate) fn record_length(kept: u16, block_size: usize) -> usize {
     let kept = usize::from(kept);
     if block_size < 65536 {
         kept
@@ -499,10 +503,10 @@ fn kind(kept: u8) -> Option<Kind> {
     })
 }
 
-fn u16_at(bytes: &[u8], at: usize) -> u16 {
+pub(crate) fn u16_at(bytes: &[u8], at: usize) -> u16 {
     u16::from_le_bytes([bytes[at], bytes[at + 1]])
 }
 
-fn u32_at(bytes: &[u8], at: usize) -> u32 {
+pub(crate) fn u32_at(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
 }

@@ -275,3 +275,163 @@ fn read_only_not_written() {
         Err(Error::ReadOnly)
     );
 }
+
+/// New files, folders and links, in a folder of the image's and in a new
+/// one, with data: Linux reads them, `fsck.ext4` finds nothing wrong.
+#[test]
+fn made() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut folder = filesystem.resolve(b"/folder", true).unwrap();
+    let links = folder.links();
+    let mut file = filesystem
+        .create_file(&mut folder, b"new.txt", 0o640, (1000, 1000))
+        .unwrap();
+    filesystem
+        .write_at(&mut file, 0, b"Made by rext4.\n")
+        .unwrap();
+    let mut made = filesystem
+        .create_directory(&mut folder, b"made", 0o750, (1000, 100))
+        .unwrap();
+    let mut inside = filesystem
+        .create_file(&mut made, b"inside.txt", 0o644, (0, 0))
+        .unwrap();
+    let data = pattern(3000, 3);
+    filesystem.write_at(&mut inside, 0, &data).unwrap();
+    filesystem
+        .create_symlink(&mut made, b"short", b"inside.txt", (0, 0))
+        .unwrap();
+    let long = b"../../folder/./made/../made/./././././././././././././inside.txt";
+    filesystem
+        .create_symlink(&mut made, b"long", long, (0, 0))
+        .unwrap();
+    assert_eq!(folder.links(), links + 1);
+    filesystem.close().unwrap();
+
+    let image = checked(
+        "made",
+        image,
+        &[
+            ("/folder/new.txt", b"Made by rext4.\n"),
+            ("/folder/made/inside.txt", &data),
+        ],
+    );
+    let filesystem = Filesystem::open(&image[..]).unwrap();
+    for (link, target) in [("short", &b"inside.txt"[..]), ("long", long)] {
+        let path = format!("/folder/made/{link}");
+        let inode = filesystem.resolve(path.as_bytes(), false).unwrap();
+        assert_eq!(filesystem.read_link(&inode).unwrap(), target);
+        let followed = filesystem.resolve(path.as_bytes(), true).unwrap();
+        assert_eq!(filesystem.read_file(&followed).unwrap(), data);
+    }
+    // debugfs's listing: each entry's inode, mode, owner and name.
+    let listing = common::debugfs("made", &image, "ls -p /folder/made");
+    let listing = String::from_utf8_lossy(&listing);
+    for line in [
+        "/040750/1000/100/./",
+        "/100644/0/0/inside.txt/",
+        "/120777/0/0/short/",
+        "/120777/0/0/long/",
+    ] {
+        assert!(listing.contains(line), "{line} in {listing}");
+    }
+    let new = filesystem.resolve(b"/folder/new.txt", true).unwrap();
+    assert_eq!(
+        (new.permissions(), new.uid(), new.gid()),
+        (0o640, 1000, 1000)
+    );
+    assert_eq!(new.created().unwrap().seconds, NOW);
+}
+
+/// 300 files in a new folder: it grows block by block, plain, and each
+/// is found, by rext4 and by Linux.
+#[test]
+fn folder_grown() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut root = filesystem.resolve(b"/", true).unwrap();
+    let mut many = filesystem
+        .create_directory(&mut root, b"many", 0o755, (0, 0))
+        .unwrap();
+    let names: Vec<String> = (0..300)
+        .map(|n| format!("a-file-with-a-longer-name-{n:03}"))
+        .collect();
+    for name in &names {
+        filesystem
+            .create_file(&mut many, name.as_bytes(), 0o644, (0, 0))
+            .unwrap();
+    }
+    assert!(many.size() > 10 * 1024, "{}", many.size());
+    filesystem.close().unwrap();
+    let image = checked("folder-grown", image, &[]);
+    let filesystem = Filesystem::open(&image[..]).unwrap();
+    let many = filesystem.resolve(b"/many", true).unwrap();
+    let listing = common::debugfs("folder-grown", &image, "ls /many");
+    let listing = String::from_utf8_lossy(&listing);
+    for name in &names {
+        assert!(
+            filesystem.find(&many, name.as_bytes()).unwrap().is_some(),
+            "{name}"
+        );
+        assert!(listing.contains(name.as_str()), "{name}");
+    }
+}
+
+/// Without extents, as ext3: a file made in a folder with room, through
+/// its block map; a folder, which needs a block, not.
+#[test]
+fn made_without_extents() {
+    let mut image = common::image("plain-old");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut root = filesystem.resolve(b"/", true).unwrap();
+    filesystem
+        .create_file(&mut root, b"new", 0o644, (0, 0))
+        .unwrap();
+    assert!(matches!(
+        filesystem.create_directory(&mut root, b"folder2", 0o755, (0, 0)),
+        Err(Error::NotWritable(_))
+    ));
+    // The folder's inode, taken before its block was refused, given
+    // back: nothing left over.
+    filesystem.close().unwrap();
+    let image = checked("made-without-extents", image, &[("/new", b"")]);
+    let filesystem = Filesystem::open(&image[..]).unwrap();
+    let root = filesystem.resolve(b"/", true).unwrap();
+    assert!(filesystem.find(&root, b"folder2").unwrap().is_none());
+}
+
+/// Names that can't be, a name already there, a file as a folder, and a
+/// hashed folder, not yet.
+#[test]
+fn not_made() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut root = filesystem.resolve(b"/", true).unwrap();
+    for name in [&b""[..], b".", b"..", b"a/b", b"a\0b", &[b'x'; 256]] {
+        assert_eq!(
+            filesystem.create_file(&mut root, name, 0o644, (0, 0)).err(),
+            Some(Error::BadName)
+        );
+    }
+    assert_eq!(
+        filesystem
+            .create_file(&mut root, b"hello.txt", 0o644, (0, 0))
+            .err(),
+        Some(Error::Exists)
+    );
+    let mut hello = filesystem.resolve(b"/hello.txt", true).unwrap();
+    assert_eq!(
+        filesystem
+            .create_file(&mut hello, b"x", 0o644, (0, 0))
+            .err(),
+        Some(Error::NotDirectory)
+    );
+    let mut big = filesystem.resolve(b"/big", true).unwrap();
+    assert!(matches!(
+        filesystem.create_file(&mut big, b"x", 0o644, (0, 0)),
+        Err(Error::NotWritable(_))
+    ));
+    // Nothing left over from any of them.
+    filesystem.close().unwrap();
+    checked("not-made", image, &[]);
+}

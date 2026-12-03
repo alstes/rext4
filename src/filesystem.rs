@@ -31,6 +31,9 @@ pub(crate) struct Writing {
     /// The superblock's state when it was opened, for when it's closed.
     state: u16,
     clock: Clock,
+    /// The last generation given a new inode: each next from it, as
+    /// xorshift's, from the time it was opened, as Linux's are random.
+    pub(crate) generation: u32,
 }
 
 impl<D: Disk> Filesystem<D> {
@@ -224,7 +227,13 @@ impl<D: Writable> Filesystem<D> {
         }
         let now = seconds(clock());
         let state = filesystem.superblock.mount_to_write(now);
-        filesystem.writing = Some(Writing { state, clock });
+        let time = clock();
+        let generation = (time.seconds as u32 ^ time.nanoseconds.rotate_left(16)) | 1;
+        filesystem.writing = Some(Writing {
+            state,
+            clock,
+            generation,
+        });
         filesystem.commit()?;
         Ok(filesystem)
     }

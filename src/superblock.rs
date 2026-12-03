@@ -492,6 +492,12 @@ impl Superblock {
         }
     }
 
+    /// How long new inodes' fields after the first 128 bytes should be:
+    /// `s_want_extra_isize`, at 0x15e.
+    pub fn wanted_extra_size(&self) -> u16 {
+        self.u16_at(0x15e)
+    }
+
     pub(crate) fn set_free_blocks(&mut self, count: u64) {
         self.set_u32(0x0c, count as u32);
         if self.features().incompat & incompat::BIT64 != 0 {

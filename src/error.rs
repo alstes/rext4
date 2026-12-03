@@ -33,6 +33,13 @@ pub enum Error<E> {
     NotWritable(&'static str),
     /// Past the largest file ext4 keeps: `EFBIG`.
     TooBig,
+    /// A name already in the folder: `EEXIST`.
+    Exists,
+    /// A name no entry can have: empty, `.` or `..`, longer than 255
+    /// bytes, or with `/` or a zero byte in it.
+    BadName,
+    /// As many entries leading to it as ext4 keeps, 65,000: `EMLINK`.
+    TooManyLinks,
 }
 
 impl<E: fmt::Display> fmt::Display for Error<E> {
@@ -50,6 +57,9 @@ impl<E: fmt::Display> fmt::Display for Error<E> {
             Error::NoSpace => f.write_str("no space left"),
             Error::NotWritable(what) => write!(f, "rext4 doesn't write {what}"),
             Error::TooBig => f.write_str("too big"),
+            Error::Exists => f.write_str("already there"),
+            Error::BadName => f.write_str("not a name an entry can have"),
+            Error::TooManyLinks => f.write_str("too many links"),
         }
     }
 }
