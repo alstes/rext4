@@ -9,3 +9,6 @@ keywords = ["ext4", "filesystem", "no_std"]
 categories = ["filesystem", "no-std", "embedded"]
 
 [dependencies]
+
+[dev-dependencies]
+flate2 = "1.1.11"

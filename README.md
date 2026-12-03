@@ -8,7 +8,8 @@ desktop. It's made for [AntonOS](https://github.com/alstes/AntonOS),
 whose disks it will keep, but it knows nothing of AntonOS: a disk is
 whatever can read and write bytes at an offset.
 
-**Status:** just started, nothing works yet. The plan is below.
+**Status:** just started. The superblock is read and checked, as Linux
+checks it before mounting; files can't be read yet. The plan is below.
 
 ## Goals
 
@@ -37,13 +38,21 @@ Small steps, each checked against Linux: images made by `mkfs.ext4` and
 filled by Linux, read by rext4; and what rext4 writes, checked by
 `fsck.ext4`.
 
-1. The superblock: what the filesystem is, and which features it uses.
+1. ✅ The superblock: what the filesystem is, and which features it uses
+   (2026-12-03).
 2. Block groups and inodes.
 3. Files' data, through extents.
 4. Directories, linear and hashed; paths; symbolic links.
 5. Writing, on a filesystem without a journal: files' data, new files
    and folders, removing them, renaming.
 6. The journal: replaying it, then writing through it.
+
+## Testing
+
+`cargo test`. The tests' images are made by Linux's own `mkfs.ext4`, in
+an Alpine container under Podman (`tests/images/make.sh`), the same each
+time; beside each, what `dumpe2fs -h` said of it, which the tests check
+rext4 against.
 
 ## Licence
 

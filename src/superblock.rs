@@ -1,0 +1,395 @@
+//! The superblock: what the filesystem is, how big, and which features
+//! it uses. It's always 1,024 bytes, 1,024 bytes from the start, whatever
+//! the block size; copies of it are in some block groups, for
+//! `fsck.ext4` when this one is lost. Its fields, little-endian, as
+//! `struct ext4_super_block` in Linux's `fs/ext4/ext4.h` has them, and
+//! as the kernel documents them:
+//! <https://docs.kernel.org/filesystems/ext4/super.html>.
+//!
+//! It's kept as it was read, its fields read from the bytes when asked:
+//! so writing it back later changes only what's changed.
+
+use crate::crc32c::crc32c;
+use crate::features::{Features, compat, incompat, ro_compat};
+use crate::{Disk, Error};
+
+/// Where the superblock is, in bytes from the start.
+pub const OFFSET: u64 = 1024;
+/// How big it is.
+pub const SIZE: usize = 1024;
+
+/// What's at byte 0x38.
+const MAGIC: u16 = 0xef53;
+
+/// The features of `incompat` that rext4 reads. Others it leaves alone,
+/// as Linux leaves a filesystem with one it doesn't know.
+///
+/// `RECOVER` is among them: the journal has changes not yet replayed, so
+/// what's read is as it was before them, as Linux's `norecovery` reads
+/// it; `Superblock::needs_recovery` says so.
+const READ_INCOMPAT: u32 = incompat::FILETYPE
+    | incompat::RECOVER
+    | incompat::EXTENTS
+    | incompat::BIT64
+    | incompat::MMP
+    | incompat::FLEX_BG
+    | incompat::EA_INODE
+    | incompat::CSUM_SEED
+    | incompat::LARGEDIR;
+
+/// `s_state`'s bits: unmounted cleanly; errors found.
+const STATE_CLEAN: u16 = 0x1;
+const STATE_ERRORS: u16 = 0x2;
+
+/// `s_checksum_type`'s only value: CRC32C.
+const CHECKSUM_CRC32C: u8 = 1;
+
+/// The superblock, checked.
+#[derive(Clone)]
+pub struct Superblock {
+    raw: [u8; SIZE],
+}
+
+impl Superblock {
+    /// Read the superblock from `disk`, and check it.
+    pub fn read<D: Disk + ?Sized>(disk: &D) -> Result<Self, Error<D::Error>> {
+        let mut raw = [0; SIZE];
+        disk.read(OFFSET, &mut raw).map_err(Error::Disk)?;
+        Self::from_bytes(raw)
+    }
+
+    /// Check a superblock's bytes, as Linux does before it mounts one
+    /// (`ext4_fill_super`): the magic number, the checksum, the features,
+    /// and that its sizes make sense together.
+    pub fn from_bytes<E>(raw: [u8; SIZE]) -> Result<Self, Error<E>> {
+        let superblock = Superblock { raw };
+        if superblock.u16_at(0x38) != MAGIC {
+            return Err(Error::NotExt4);
+        }
+        let features = superblock.features();
+        if features.ro_compat & ro_compat::METADATA_CSUM != 0 {
+            if superblock.raw[0x175] != CHECKSUM_CRC32C {
+                return Err(Error::Corrupt("an unknown checksum type"));
+            }
+            if superblock.u32_at(0x3fc) != superblock.checksum() {
+                return Err(Error::Checksum("the superblock"));
+            }
+        }
+        let unknown = features.incompat & !READ_INCOMPAT;
+        if unknown != 0 {
+            return Err(Error::Unsupported(Features {
+                incompat: unknown,
+                ..Features::default()
+            }));
+        }
+        superblock.check_sizes()?;
+        Ok(superblock)
+    }
+
+    /// That the sizes make sense, as Linux checks them.
+    fn check_sizes<E>(&self) -> Result<(), Error<E>> {
+        // Linux's blocks are 1 KiB to 64 KiB.
+        if self.u32_at(0x18) > 6 {
+            return Err(Error::Corrupt("the block size"));
+        }
+        let block_size = self.block_size();
+        let inode_size = self.inode_size();
+        if !inode_size.is_power_of_two() || inode_size < 128 || inode_size > block_size {
+            return Err(Error::Corrupt("the inode size"));
+        }
+        // The first eleven are the filesystem's own: the root folder's,
+        // the journal's, and others.
+        if self.first_inode() < 11 {
+            return Err(Error::Corrupt("the first inode"));
+        }
+        // A group's bitmaps are a block each, a bit for each block (or
+        // cluster) and inode.
+        let bits = 8 * block_size;
+        let per_group = if self.features().ro_compat & ro_compat::BIGALLOC != 0 {
+            self.u32_at(0x24)
+        } else {
+            self.blocks_per_group()
+        };
+        if per_group == 0 || per_group > bits {
+            return Err(Error::Corrupt("the blocks in a group"));
+        }
+        let inodes_per_block = block_size / inode_size;
+        let inodes_per_group = self.inodes_per_group();
+        if inodes_per_group < inodes_per_block || inodes_per_group > bits {
+            return Err(Error::Corrupt("the inodes in a group"));
+        }
+        if u64::from(self.first_data_block()) >= self.blocks() {
+            return Err(Error::Corrupt("the first data block"));
+        }
+        let groups = self.groups_u64();
+        if groups > u64::from(u32::MAX)
+            || groups * u64::from(inodes_per_group) != u64::from(self.inodes())
+        {
+            return Err(Error::Corrupt("the inode count"));
+        }
+        if self.features().incompat & incompat::BIT64 != 0 {
+            let size = self.u16_at(0xfe);
+            if !size.is_power_of_two() || !(64..=1024).contains(&size) {
+                return Err(Error::Corrupt("the group descriptor size"));
+            }
+        }
+        Ok(())
+    }
+
+    /// The bytes, as read.
+    pub fn bytes(&self) -> &[u8; SIZE] {
+        &self.raw
+    }
+
+    /// The features it uses.
+    pub fn features(&self) -> Features {
+        Features {
+            compat: self.u32_at(0x5c),
+            incompat: self.u32_at(0x60),
+            ro_compat: self.u32_at(0x64),
+        }
+    }
+
+    /// How big a block is, in bytes: 1,024 shifted by `s_log_block_size`.
+    pub fn block_size(&self) -> u32 {
+        1024 << self.u32_at(0x18)
+    }
+
+    /// How many blocks there are: `s_blocks_count_lo`, and with 64-bit
+    /// block numbers `_hi`.
+    pub fn blocks(&self) -> u64 {
+        self.u64_split(0x04, 0x150)
+    }
+
+    /// How many blocks are kept for root, so a full disk can still be
+    /// mended.
+    pub fn reserved_blocks(&self) -> u64 {
+        self.u64_split(0x08, 0x154)
+    }
+
+    /// How many blocks are free, as last written. Linux counts them again
+    /// from the groups when it mounts, as this is written only now and
+    /// then.
+    pub fn free_blocks(&self) -> u64 {
+        self.u64_split(0x0c, 0x158)
+    }
+
+    /// How many inodes there are.
+    pub fn inodes(&self) -> u32 {
+        self.u32_at(0x00)
+    }
+
+    /// How many inodes are free, as last written.
+    pub fn free_inodes(&self) -> u32 {
+        self.u32_at(0x10)
+    }
+
+    /// The first block after the superblock's: 1 with 1 KiB blocks, where
+    /// block 0 is the boot block and the superblock block 1; else 0, the
+    /// superblock inside block 0.
+    pub fn first_data_block(&self) -> u32 {
+        self.u32_at(0x14)
+    }
+
+    /// How many blocks a block group has.
+    pub fn blocks_per_group(&self) -> u32 {
+        self.u32_at(0x20)
+    }
+
+    /// How many inodes a block group has.
+    pub fn inodes_per_group(&self) -> u32 {
+        self.u32_at(0x28)
+    }
+
+    /// How many block groups there are: the blocks after the first data
+    /// block, divided into groups, the last perhaps smaller.
+    pub fn groups(&self) -> u32 {
+        self.groups_u64() as u32
+    }
+
+    fn groups_u64(&self) -> u64 {
+        (self.blocks() - u64::from(self.first_data_block()))
+            .div_ceil(u64::from(self.blocks_per_group()))
+    }
+
+    /// How big an inode is, in bytes: 128 in revision 0, the first.
+    pub fn inode_size(&self) -> u32 {
+        if self.revision() == 0 {
+            128
+        } else {
+            u32::from(self.u16_at(0x58))
+        }
+    }
+
+    /// The first inode for files: those before are the filesystem's own.
+    /// 11 in revision 0.
+    pub fn first_inode(&self) -> u32 {
+        if self.revision() == 0 {
+            11
+        } else {
+            self.u32_at(0x54)
+        }
+    }
+
+    /// The revision: 0, the first, with fixed inode sizes; 1, "dynamic",
+    /// all since.
+    fn revision(&self) -> u32 {
+        self.u32_at(0x4c)
+    }
+
+    /// How big a block group's descriptor is: 32 bytes, or with 64-bit
+    /// block numbers, as `s_desc_size` says, 64 usually.
+    pub fn descriptor_size(&self) -> u32 {
+        if self.features().incompat & incompat::BIT64 != 0 {
+            u32::from(self.u16_at(0xfe))
+        } else {
+            32
+        }
+    }
+
+    /// The filesystem's UUID.
+    pub fn uuid(&self) -> [u8; 16] {
+        self.raw[0x68..0x78].try_into().unwrap()
+    }
+
+    /// Its name, its label: up to 16 bytes, ended by a zero if shorter.
+    pub fn label(&self) -> &[u8] {
+        let name = &self.raw[0x78..0x88];
+        let end = name
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(name.len());
+        &name[..end]
+    }
+
+    /// Whether it was unmounted cleanly, without errors found: else Linux
+    /// wants `fsck.ext4` to look at it.
+    pub fn clean(&self) -> bool {
+        self.u16_at(0x3a) & (STATE_CLEAN | STATE_ERRORS) == STATE_CLEAN
+    }
+
+    /// Whether the journal has changes not yet replayed: the filesystem
+    /// wasn't unmounted, and what's read is as it was before them.
+    pub fn needs_recovery(&self) -> bool {
+        self.features().incompat & incompat::RECOVER != 0
+    }
+
+    /// The journal's inode, if there's a journal in the filesystem.
+    pub fn journal_inode(&self) -> Option<u32> {
+        (self.features().compat & compat::HAS_JOURNAL != 0).then(|| self.u32_at(0xe0))
+    }
+
+    /// Where each checksum of metadata starts: CRC32C of the UUID, or, if
+    /// the UUID may change, the seed kept at 0x270, worked out the same
+    /// way when the filesystem was made.
+    pub fn checksum_seed(&self) -> u32 {
+        if self.features().incompat & incompat::CSUM_SEED != 0 {
+            self.u32_at(0x270)
+        } else {
+            crc32c(!0, &self.uuid())
+        }
+    }
+
+    /// The superblock's own checksum, as it should be: CRC32C of all
+    /// before the checksum, at 0x3fc.
+    fn checksum(&self) -> u32 {
+        crc32c(!0, &self.raw[..0x3fc])
+    }
+
+    fn u16_at(&self, at: usize) -> u16 {
+        u16::from_le_bytes([self.raw[at], self.raw[at + 1]])
+    }
+
+    fn u32_at(&self, at: usize) -> u32 {
+        u32::from_le_bytes(self.raw[at..at + 4].try_into().unwrap())
+    }
+
+    /// A count whose low 32 bits are at `low`, and with 64-bit block
+    /// numbers its high 32 at `high`.
+    fn u64_split(&self, low: usize, high: usize) -> u64 {
+        let high = if self.features().incompat & incompat::BIT64 != 0 {
+            u64::from(self.u32_at(high))
+        } else {
+            0
+        };
+        high << 32 | u64::from(self.u32_at(low))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Read;
+    use std::vec::Vec;
+
+    use super::*;
+    use crate::PastEnd;
+
+    /// A test image's superblock's bytes.
+    fn image_superblock(name: &str) -> [u8; SIZE] {
+        let path = std::format!("{}/tests/images/{name}.img.gz", env!("CARGO_MANIFEST_DIR"));
+        let mut image = Vec::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap())
+            .read_to_end(&mut image)
+            .unwrap();
+        image[1024..2048].try_into().unwrap()
+    }
+
+    /// Its checksum put right again, after a change.
+    fn sign(raw: &mut [u8; SIZE]) {
+        let checksum = crc32c(!0, &raw[..0x3fc]);
+        raw[0x3fc..].copy_from_slice(&checksum.to_le_bytes());
+    }
+
+    fn check(raw: [u8; SIZE]) -> Result<Superblock, Error<PastEnd>> {
+        Superblock::from_bytes(raw)
+    }
+
+    #[test]
+    fn as_made() {
+        assert!(check(image_superblock("4k")).is_ok());
+    }
+
+    #[test]
+    fn not_ext4() {
+        let mut raw = image_superblock("4k");
+        raw[0x38] = 0;
+        assert!(matches!(check(raw), Err(Error::NotExt4)));
+    }
+
+    #[test]
+    fn changed_without_its_checksum() {
+        let mut raw = image_superblock("4k");
+        raw[0x78] = b'R';
+        assert!(matches!(check(raw), Err(Error::Checksum("the superblock"))));
+        sign(&mut raw);
+        assert_eq!(check(raw).unwrap().label(), b"Rext4");
+    }
+
+    #[test]
+    fn a_feature_it_cant_read() {
+        let mut raw = image_superblock("4k");
+        raw[0x60] |= incompat::COMPRESSION as u8;
+        raw[0x62] |= 0x40; // incompat's bit 22, which has no name yet.
+        sign(&mut raw);
+        let Err(Error::Unsupported(features)) = check(raw) else {
+            panic!("compression read");
+        };
+        assert_eq!(std::format!("{features}"), "compression FEATURE_I22");
+    }
+
+    #[test]
+    fn inodes_that_dont_add_up() {
+        let mut raw = image_superblock("4k");
+        raw[0x00] += 1;
+        sign(&mut raw);
+        assert!(matches!(check(raw), Err(Error::Corrupt("the inode count"))));
+    }
+
+    #[test]
+    fn blocks_too_big() {
+        let mut raw = image_superblock("4k");
+        raw[0x18] = 7;
+        sign(&mut raw);
+        assert!(matches!(check(raw), Err(Error::Corrupt("the block size"))));
+    }
+}
