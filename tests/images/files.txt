@@ -27,10 +27,10 @@ Inode blocks per group:   512
 Flex block group size:    16
 Filesystem created:       Mon Dec  1 00:00:00 2025
 Last mount time:          n/a
-Last write time:          Thu Dec  3 07:17:53 2026
+Last write time:          Thu Dec  3 12:16:54 2026
 Mount count:              0
 Maximum mount count:      -1
-Last checked:             Thu Dec  3 07:17:53 2026
+Last checked:             Thu Dec  3 12:16:54 2026
 Check interval:           0 (<none>)
 Lifetime writes:          9 MB
 Reserved blocks uid:      0 (user root)
@@ -44,7 +44,7 @@ Default directory hash:   half_md4
 Directory Hash Seed:      5e6d7c8b-0a1b-4c2d-9e3f-405162738495
 Journal backup:           inode blocks
 Checksum type:            crc32c
-Checksum:                 0x15603f47
+Checksum:                 0x04cecc70
 Checksum seed:            0xaebb268a
 Orphan file inode:        12
 Journal features:         (none)

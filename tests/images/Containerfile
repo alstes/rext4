@@ -1,0 +1,4 @@
+# e2fsprogs, for the tests to check what rext4 writes: fsck.ext4,
+# dumpe2fs, debugfs. Built once, by the tests, as localhost/rext4-e2fsprogs.
+FROM docker.io/library/alpine:3.23
+RUN apk add --no-cache e2fsprogs e2fsprogs-extra

@@ -1,14 +1,20 @@
 //! A filesystem, opened: its superblock and its groups' descriptors,
 //! checked, as Linux checks them when it mounts one; and its inodes, read
-//! when asked.
+//! when asked. Opened to write, it's marked so on the disk until it's
+//! closed, as Linux's mount marks it.
 
+use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::features::incompat;
 use crate::group::{self, Group};
-use crate::inode::Inode;
-use crate::{Disk, Error, Superblock};
+use crate::inode::{Inode, Timestamp};
+use crate::{Disk, Error, Superblock, Writable};
+
+/// What time it is, for what's written: the caller's clock, as rext4 has
+/// none.
+pub type Clock = Box<dyn Fn() -> Timestamp + Send + Sync>;
 
 /// An ext4 filesystem, on a disk.
 pub struct Filesystem<D> {
@@ -16,6 +22,15 @@ pub struct Filesystem<D> {
     pub(crate) superblock: Superblock,
     /// The groups' descriptors, as read: `s_desc_size` bytes each.
     descriptors: Vec<u8>,
+    /// If it's opened to write: how.
+    writing: Option<Writing>,
+}
+
+/// A filesystem opened to write.
+struct Writing {
+    /// The superblock's state when it was opened, for when it's closed.
+    state: u16,
+    clock: Clock,
 }
 
 impl<D: Disk> Filesystem<D> {
@@ -35,11 +50,17 @@ impl<D: Disk> Filesystem<D> {
             disk,
             superblock,
             descriptors,
+            writing: None,
         };
         for number in 0..groups as u32 {
             filesystem.check_group(number)?;
         }
         Ok(filesystem)
+    }
+
+    /// Whether it's opened to write.
+    pub fn writable(&self) -> bool {
+        self.writing.is_some()
     }
 
     /// Its superblock.
@@ -174,4 +195,61 @@ impl<D: Disk> Filesystem<D> {
     pub(crate) fn read(&self, offset: u64, buffer: &mut [u8]) -> Result<(), Error<D::Error>> {
         self.disk.read(offset, buffer).map_err(Error::Disk)
     }
+}
+
+impl<D: Writable> Filesystem<D> {
+    /// Open the filesystem on `disk` to write, as Linux mounts one
+    /// read-write: checked as `open` checks it, and then only if rext4
+    /// writes all its features (a journal, not yet: `Unsupported`); then
+    /// marked on the disk as mounted, not clean until `close`, so that
+    /// if it never is, as after a power cut, `fsck.ext4` looks at it.
+    /// `clock` says what time it is, for the times written.
+    pub fn open_to_write(disk: D, clock: Clock) -> Result<Self, Error<D::Error>> {
+        let mut filesystem = Self::open(disk)?;
+        let unwritable = filesystem.superblock.unwritable();
+        if !unwritable.is_empty() {
+            return Err(Error::Unsupported(unwritable));
+        }
+        let now = seconds(clock());
+        let state = filesystem.superblock.mount_to_write(now);
+        filesystem.writing = Some(Writing { state, clock });
+        filesystem.commit()?;
+        Ok(filesystem)
+    }
+
+    /// Close it: if it was opened to write, marked on the disk as
+    /// unmounted, clean if it was when opened, as Linux's unmount, and
+    /// everything written made sure of. Its disk back.
+    pub fn close(mut self) -> Result<D, Error<D::Error>> {
+        if let Some(writing) = &self.writing {
+            self.superblock.unmount(writing.state);
+            self.commit()?;
+        }
+        Ok(self.disk)
+    }
+
+    /// Write the superblock, sealed, as Linux's `ext4_commit_super`, and
+    /// make sure it's on the disk.
+    fn commit(&mut self) -> Result<(), Error<D::Error>> {
+        let now = self.now()?;
+        self.superblock.seal(seconds(now));
+        let bytes = *self.superblock.bytes();
+        self.disk
+            .write(crate::superblock::OFFSET, &bytes)
+            .map_err(Error::Disk)?;
+        self.disk.flush().map_err(Error::Disk)
+    }
+
+    /// What time it is, if it's opened to write.
+    fn now(&self) -> Result<Timestamp, Error<D::Error>> {
+        self.writing
+            .as_ref()
+            .map(|writing| (writing.clock)())
+            .ok_or(Error::ReadOnly)
+    }
+}
+
+/// A time's seconds, as the superblock keeps them: none before 1970.
+fn seconds(time: Timestamp) -> u64 {
+    u64::try_from(time.seconds).unwrap_or(0)
 }

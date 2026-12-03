@@ -13,6 +13,35 @@ pub trait Disk {
     fn read(&self, offset: u64, buffer: &mut [u8]) -> Result<(), Self::Error>;
 }
 
+/// A disk that can be written too.
+pub trait Writable: Disk {
+    /// Write `data` at byte `offset`. What's written may wait in a cache
+    /// until `flush`.
+    fn write(&mut self, offset: u64, data: &[u8]) -> Result<(), Self::Error>;
+
+    /// Make sure everything written so far is on the disk, as a
+    /// barrier: what's written after it never gets there before it.
+    fn flush(&mut self) -> Result<(), Self::Error>;
+}
+
+impl<T: Disk + ?Sized> Disk for &mut T {
+    type Error = T::Error;
+
+    fn read(&self, offset: u64, buffer: &mut [u8]) -> Result<(), Self::Error> {
+        (**self).read(offset, buffer)
+    }
+}
+
+impl<T: Writable + ?Sized> Writable for &mut T {
+    fn write(&mut self, offset: u64, data: &[u8]) -> Result<(), Self::Error> {
+        (**self).write(offset, data)
+    }
+
+    fn flush(&mut self) -> Result<(), Self::Error> {
+        (**self).flush()
+    }
+}
+
 impl<T: Disk + ?Sized> Disk for &T {
     type Error = T::Error;
 
@@ -33,7 +62,23 @@ impl Disk for [u8] {
     }
 }
 
-/// A read past the end of an image in memory.
+/// A filesystem in memory, written in place: its size stays.
+impl Writable for [u8] {
+    fn write(&mut self, offset: u64, data: &[u8]) -> Result<(), PastEnd> {
+        let start = usize::try_from(offset).map_err(|_| PastEnd)?;
+        let end = start.checked_add(data.len()).ok_or(PastEnd)?;
+        self.get_mut(start..end)
+            .ok_or(PastEnd)?
+            .copy_from_slice(data);
+        Ok(())
+    }
+
+    fn flush(&mut self) -> Result<(), PastEnd> {
+        Ok(())
+    }
+}
+
+/// A read or write past the end of an image in memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PastEnd;
 

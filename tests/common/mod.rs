@@ -41,3 +41,51 @@ pub fn values(text: &str) -> std::collections::HashMap<String, String> {
     }
     values
 }
+
+/// The container with e2fsprogs, built the first time it's wanted.
+const E2FSPROGS: &str = "localhost/rext4-e2fsprogs";
+
+/// Run e2fsprogs' `command`, with its arguments, on `image`, saved as
+/// `NAME.img` in Cargo's folder for tests' files, in the container: its
+/// output, and whether it ended well.
+pub fn e2fsprogs(name: &str, image: &[u8], command: &[&str]) -> (bool, String) {
+    static BUILT: std::sync::Once = std::sync::Once::new();
+    BUILT.call_once(|| {
+        let exists = std::process::Command::new("podman")
+            .args(["image", "exists", E2FSPROGS])
+            .status()
+            .expect("podman, for e2fsprogs: is it installed?");
+        if !exists.success() {
+            let built = std::process::Command::new("podman")
+                .args(["build", "-q", "-t", E2FSPROGS, FOLDER])
+                .status()
+                .unwrap();
+            assert!(built.success(), "building {E2FSPROGS}");
+        }
+    });
+    let folder = env!("CARGO_TARGET_TMPDIR");
+    std::fs::write(format!("{folder}/{name}.img"), image).unwrap();
+    let output = std::process::Command::new("podman")
+        .args(["run", "--rm", "-v", &format!("{folder}:/images"), E2FSPROGS])
+        .args(command)
+        .arg(format!("/images/{name}.img"))
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stdout).into_owned()
+        + &String::from_utf8_lossy(&output.stderr);
+    (output.status.success(), said)
+}
+
+/// What Linux's `fsck.ext4 -fn` says of `image`: that it's fine, or the
+/// test fails with what it found.
+pub fn fsck(name: &str, image: &[u8]) {
+    let (fine, said) = e2fsprogs(name, image, &["e2fsck", "-fn"]);
+    assert!(fine, "fsck.ext4 of {name}:\n{said}");
+}
+
+/// What `dumpe2fs -h` says of `image`: its superblock.
+pub fn dumpe2fs(name: &str, image: &[u8]) -> String {
+    let (fine, said) = e2fsprogs(name, image, &["dumpe2fs", "-h"]);
+    assert!(fine, "dumpe2fs of {name}:\n{said}");
+    said
+}

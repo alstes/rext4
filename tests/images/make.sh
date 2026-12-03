@@ -77,12 +77,17 @@ mkfs.ext4 -q $uuid $options -L files -b 1024 -d tree files.img 32M
 mkfs.ext4 -q $uuid $options -L old -b 1024 \
 	-O ^64bit,^metadata_csum,^metadata_csum_seed,^extent,^flex_bg,uninit_bg \
 	-d tree old.img 32M
+# The same two without a journal, for writing before rext4 has one.
+mkfs.ext4 -q $uuid $options -L plain -b 1024 -O ^has_journal -d tree plain.img 32M
+mkfs.ext4 -q $uuid $options -L plain-old -b 1024 \
+	-O ^has_journal,^64bit,^metadata_csum,^metadata_csum_seed,^extent,^flex_bg,uninit_bg \
+	-d tree plain-old.img 32M
 # Folders bigger than a block hashed (htree), as Linux does as they grow.
-for image in files old; do
+for image in files old plain plain-old; do
 	e2fsck -fyD $image.img > /dev/null
 done
 
-for image in 4k 1k files old; do
+for image in 4k 1k files old plain plain-old; do
 	dumpe2fs -h $image.img > /out/$image.txt
 	dumpe2fs $image.img 2>/dev/null | sed -n "/^Group 0:/,\$p" > /out/$image.groups.txt
 	gzip -9n < $image.img > /out/$image.img.gz

@@ -25,6 +25,8 @@ pub enum Error<E> {
     NotDirectory,
     /// Too many symbolic links followed, 40, as Linux allows: `ELOOP`.
     Loop,
+    /// A change, to a filesystem opened only to read: `EROFS`.
+    ReadOnly,
 }
 
 impl<E: fmt::Display> fmt::Display for Error<E> {
@@ -38,6 +40,7 @@ impl<E: fmt::Display> fmt::Display for Error<E> {
             Error::NotFound => f.write_str("no such file or folder"),
             Error::NotDirectory => f.write_str("not a folder"),
             Error::Loop => f.write_str("too many symbolic links"),
+            Error::ReadOnly => f.write_str("opened only to read"),
         }
     }
 }

@@ -52,12 +52,12 @@ User:  1000   Group:  1000   Project:     0   Size: 13
 File ACL: 0
 Links: 1   Blockcount: 2
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
+ ctime: 0x6b115db1:00000000 -- Thu Dec  3 12:16:49 2026
  atime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
  mtime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-Inode checksum: 0x1f8af6b0
+Inode checksum: 0xd1655258
 EXTENTS:
 (0):2505
 == /script.sh
@@ -67,12 +67,12 @@ User:     0   Group:   100   Project:     0   Size: 18
 File ACL: 0
 Links: 1   Blockcount: 2
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
+ ctime: 0x6b115db1:00000000 -- Thu Dec  3 12:16:49 2026
  atime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
  mtime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-Inode checksum: 0x05a78d1c
+Inode checksum: 0xcb4829f4
 EXTENTS:
 (0):2848
 == /folder
@@ -82,12 +82,12 @@ User:  1000   Group:  1000   Project:     0   Size: 1024
 File ACL: 0
 Links: 2   Blockcount: 2
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
+ ctime: 0x6b115db1:00000000 -- Thu Dec  3 12:16:49 2026
  atime: 0x692aa800:00000000 -- Sat Nov 29 08:00:00 2025
  mtime: 0x692aa800:00000000 -- Sat Nov 29 08:00:00 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-Inode checksum: 0xa37efa2c
+Inode checksum: 0x6d915ec4
 EXTENTS:
 (0):2503
 == /folder/nested.txt
@@ -97,12 +97,12 @@ User:  1000   Group:  1000   Project:     0   Size: 14
 File ACL: 0
 Links: 1   Blockcount: 2
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
+ ctime: 0x6b115db1:00000000 -- Thu Dec  3 12:16:49 2026
  atime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
  mtime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-Inode checksum: 0x2555660b
+Inode checksum: 0xebbac2e3
 EXTENTS:
 (0):2504
 == /numbers.txt
@@ -112,12 +112,12 @@ User:     0   Group:     0   Project:     0   Size: 348894
 File ACL: 0
 Links: 1   Blockcount: 682
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
+ ctime: 0x6b115db1:00000000 -- Thu Dec  3 12:16:49 2026
  atime: 0xff2795e4:00000000 -- Thu Aug 27 02:45:56 2105
  mtime: 0xff2795e4:00000000 -- Thu Aug 27 02:45:56 2105
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-Inode checksum: 0xda355637
+Inode checksum: 0x14daf2df
 EXTENTS:
 (0-340):2507-2847
 == /sparse
@@ -127,12 +127,12 @@ User:     0   Group:     0   Project:     0   Size: 39936
 File ACL: 0
 Links: 1   Blockcount: 42
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
+ ctime: 0x6b115db1:00000000 -- Thu Dec  3 12:16:49 2026
  atime: 0xff2795e4:00000000 -- Thu Aug 27 02:45:56 2105
  mtime: 0xff2795e4:00000000 -- Thu Aug 27 02:45:56 2105
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-Inode checksum: 0x1b463e3a
+Inode checksum: 0xd5a99ad2
 EXTENTS:
 (ETB0):2854, (0):2849, (2):2850, (4):2851, (6):2852, (8):2853, (10):2855, (12):2856, (14):2857, (16):2858, (18):2859, (20):2860, (22):2861, (24):2862, (26):2863, (28):2864, (30):2865, (32):2866, (34):2867, (36):2868, (38):2869
 == /empty
@@ -142,12 +142,12 @@ User:     0   Group:     0   Project:     0   Size: 0
 File ACL: 0
 Links: 1   Blockcount: 0
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
+ ctime: 0x6b115db1:00000000 -- Thu Dec  3 12:16:49 2026
  atime: 0x7fffffff:00000000 -- Tue Jan 19 03:14:07 2038
  mtime: 0x7fffffff:00000000 -- Tue Jan 19 03:14:07 2038
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-Inode checksum: 0xa644fe34
+Inode checksum: 0x68ab5adc
 EXTENTS:
 == /link
 Inode: 3021   Type: symlink    Mode:  0777   Flags: 0x0
@@ -156,10 +156,10 @@ User:     0   Group:     0   Project:     0   Size: 9
 File ACL: 0
 Links: 1   Blockcount: 0
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
+ ctime: 0x6b115db1:00000000 -- Thu Dec  3 12:16:49 2026
  atime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
  mtime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
-Inode checksum: 0xb3991cc7
+Inode checksum: 0x7d76b82f
 Fast link dest: "hello.txt"

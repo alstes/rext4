@@ -37,6 +37,39 @@ const READ_INCOMPAT: u32 = incompat::FILETYPE
     | incompat::CSUM_SEED
     | incompat::LARGEDIR;
 
+/// The features of each set rext4 writes: a filesystem with any other
+/// is only read, as Linux mounts one with a `ro_compat` feature it
+/// doesn't know only read-only. `has_journal` waits for rext4's journal;
+/// `mmp`, multiple-mount protection, for its block kept up to date while
+/// mounted; `orphan_present`, for the orphans to be dealt with first.
+pub const WRITE_COMPAT: u32 = compat::DIR_PREALLOC
+    | compat::IMAGIC_INODES
+    | compat::EXT_ATTR
+    | compat::RESIZE_INODE
+    | compat::DIR_INDEX
+    | compat::LAZY_BG
+    | compat::SPARSE_SUPER2
+    | compat::STABLE_INODES
+    | compat::ORPHAN_FILE;
+pub const WRITE_INCOMPAT: u32 = incompat::FILETYPE
+    | incompat::EXTENTS
+    | incompat::BIT64
+    | incompat::FLEX_BG
+    | incompat::EA_INODE
+    | incompat::CSUM_SEED
+    | incompat::LARGEDIR;
+pub const WRITE_RO_COMPAT: u32 = ro_compat::SPARSE_SUPER
+    | ro_compat::LARGE_FILE
+    | ro_compat::HUGE_FILE
+    | ro_compat::GDT_CSUM
+    | ro_compat::DIR_NLINK
+    | ro_compat::EXTRA_ISIZE
+    | ro_compat::METADATA_CSUM;
+
+/// How many mounts before `fsck.ext4` checks it, if it says none at all:
+/// Linux's `EXT4_DFL_MAX_MNT_COUNT`.
+const DEFAULT_MOST_MOUNTS: u16 = 20;
+
 /// `s_state`'s bits: unmounted cleanly; errors found.
 const STATE_CLEAN: u16 = 0x1;
 const STATE_ERRORS: u16 = 0x2;
@@ -319,6 +352,86 @@ impl Superblock {
         } else {
             crc32c(!0, &self.uuid())
         }
+    }
+
+    /// The features it has that rext4 doesn't write: none, if it can be
+    /// written.
+    pub fn unwritable(&self) -> Features {
+        let features = self.features();
+        Features {
+            compat: features.compat & !WRITE_COMPAT,
+            incompat: features.incompat & !WRITE_INCOMPAT,
+            ro_compat: features.ro_compat & !WRITE_RO_COMPAT,
+        }
+    }
+
+    /// How many times it's been mounted since `fsck.ext4` last checked
+    /// it: `s_mnt_count`, at 0x34.
+    pub fn mount_count(&self) -> u16 {
+        self.u16_at(0x34)
+    }
+
+    /// When it was last mounted, in seconds since 1970: `s_mtime`, at
+    /// 0x2c, and its high byte at 0x275.
+    pub fn mounted(&self) -> u64 {
+        self.time(0x2c, 0x275)
+    }
+
+    /// When its superblock was last written: `s_wtime`, at 0x30, and its
+    /// high byte at 0x274.
+    pub fn written(&self) -> u64 {
+        self.time(0x30, 0x274)
+    }
+
+    /// Mounted to be written, at `now`, as Linux's `ext4_setup_super`
+    /// marks it: no longer clean, without a journal, until it's
+    /// unmounted, so that if it never is, `fsck.ext4` looks at it; a
+    /// mount more; its time. Its state as it was, for the unmount.
+    pub(crate) fn mount_to_write(&mut self, now: u64) -> u16 {
+        let state = self.u16_at(0x3a);
+        self.set_u16(0x3a, state & !STATE_CLEAN);
+        // `s_max_mnt_count`, signed: -1 for never, 0 for not said.
+        if self.u16_at(0x36) == 0 {
+            self.set_u16(0x36, DEFAULT_MOST_MOUNTS);
+        }
+        self.set_u16(0x34, self.mount_count().wrapping_add(1));
+        self.set_time(0x2c, 0x275, now);
+        state
+    }
+
+    /// Unmounted, as Linux's `ext4_put_super`: its state as it was when
+    /// it was mounted, so clean if it was.
+    pub(crate) fn unmount(&mut self, state: u16) {
+        self.set_u16(0x3a, state);
+    }
+
+    /// Ready to be written, at `now`, as Linux's `ext4_commit_super`: its
+    /// time, and its checksum.
+    pub(crate) fn seal(&mut self, now: u64) {
+        self.set_time(0x30, 0x274, now);
+        if self.has_metadata_checksums() {
+            let checksum = self.checksum();
+            self.raw[0x3fc..].copy_from_slice(&checksum.to_le_bytes());
+        }
+    }
+
+    /// A time, as Linux keeps the superblock's: 32 bits at `low`, and 8
+    /// more, the high ones, at `high`; unsigned, to 2446.
+    fn time(&self, low: usize, high: usize) -> u64 {
+        u64::from(self.raw[high]) << 32 | u64::from(self.u32_at(low))
+    }
+
+    fn set_time(&mut self, low: usize, high: usize, seconds: u64) {
+        self.set_u32(low, seconds as u32);
+        self.raw[high] = (seconds >> 32) as u8;
+    }
+
+    fn set_u16(&mut self, at: usize, value: u16) {
+        self.raw[at..at + 2].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn set_u32(&mut self, at: usize, value: u32) {
+        self.raw[at..at + 4].copy_from_slice(&value.to_le_bytes());
     }
 
     /// The superblock's own checksum, as it should be: CRC32C of all

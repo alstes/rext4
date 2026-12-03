@@ -1,0 +1,34 @@
+Group 0: (Blocks 1-8192) csum 0x48ed [ITABLE_ZEROED]
+  Primary superblock at 1, Group descriptors at 2-2
+  Reserved GDT blocks at 3-257
+  Block bitmap at 258 (+257), csum 0x992dd530
+  Inode bitmap at 262 (+261), csum 0x13460d8d
+  Inode table at 266-777 (+265)
+  5318 free blocks, 0 free inodes, 3 directories
+  Free blocks: 2875-8192
+  Free inodes: 
+Group 1: (Blocks 8193-16384) csum 0x0fbf [ITABLE_ZEROED]
+  Backup superblock at 8193, Group descriptors at 8194-8194
+  Reserved GDT blocks at 8195-8449
+  Block bitmap at 259 (bg #0 + 258), csum 0xe635b20b
+  Inode bitmap at 263 (bg #0 + 262), csum 0x55695a0b
+  Inode table at 778-1289 (bg #0 + 777)
+  7935 free blocks, 1070 free inodes, 1 directories, 1070 unused inodes
+  Free blocks: 8450-16384
+  Free inodes: 3027-4096
+Group 2: (Blocks 16385-24576) csum 0x7e53 [INODE_UNINIT, BLOCK_UNINIT, ITABLE_ZEROED]
+  Block bitmap at 260 (bg #0 + 259), csum 0x00000000
+  Inode bitmap at 264 (bg #0 + 263), csum 0x00000000
+  Inode table at 1290-1801 (bg #0 + 1289)
+  8192 free blocks, 2048 free inodes, 0 directories, 2048 unused inodes
+  Free blocks: 16385-24576
+  Free inodes: 4097-6144
+Group 3: (Blocks 24577-32767) csum 0x6750 [INODE_UNINIT, ITABLE_ZEROED]
+  Backup superblock at 24577, Group descriptors at 24578-24578
+  Reserved GDT blocks at 24579-24833
+  Block bitmap at 261 (bg #0 + 260), csum 0x64c38973
+  Inode bitmap at 265 (bg #0 + 264), csum 0x00000000
+  Inode table at 1802-2313 (bg #0 + 1801)
+  7934 free blocks, 2048 free inodes, 0 directories, 2048 unused inodes
+  Free blocks: 24834-32767
+  Free inodes: 6145-8192

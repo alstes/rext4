@@ -7,7 +7,10 @@
 //! ([`Filesystem::inode`]); and files' data, through extents or ext2's
 //! block maps ([`Filesystem::read_at`], [`Filesystem::map`]); folders,
 //! linear and hashed ([`Filesystem::read_dir`], [`Filesystem::find`]);
-//! and paths, through symbolic links ([`Filesystem::resolve`]).
+//! and paths, through symbolic links ([`Filesystem::resolve`]). Opened
+//! to write, from a [`Writable`] disk, as Linux mounts one read-write
+//! ([`Filesystem::open_to_write`], [`Filesystem::close`]), without a
+//! journal for now.
 //!
 //! The on-disk format, as the Linux kernel documents it:
 //! <https://docs.kernel.org/filesystems/ext4/>.
@@ -34,11 +37,11 @@ mod path;
 pub mod superblock;
 
 pub use directory::Entry;
-pub use disk::{Disk, PastEnd};
+pub use disk::{Disk, PastEnd, Writable};
 pub use error::Error;
 pub use features::Features;
 pub use file::Mapped;
-pub use filesystem::Filesystem;
+pub use filesystem::{Clock, Filesystem};
 pub use group::Group;
 pub use inode::{Inode, Kind, Timestamp};
 pub use superblock::Superblock;

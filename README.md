@@ -48,8 +48,16 @@ filled by Linux, read by rext4; and what rext4 writes, checked by
 2. ✅ Block groups and inodes (2026-12-03).
 3. ✅ Files' data, through extents, and ext2 and 3's block maps (2026-12-03).
 4. ✅ Directories, linear and hashed; paths; symbolic links (2026-12-03).
-5. Writing, on a filesystem without a journal: files' data, new files
-   and folders, removing them, renaming.
+5. Writing, on a filesystem without a journal, each part checked by
+   `fsck.ext4`:
+   1. ✅ Opening to write: the superblock as Linux's mount writes it
+      (2026-12-03).
+   2. Allocating blocks and inodes: bitmaps, groups, free counts.
+   3. Files' data: written, grown, cut, through extents.
+   4. New files, folders and symbolic links: entries added, linear and
+      hashed folders.
+   5. Removing them.
+   6. Renaming.
 6. The journal: replaying it, then writing through it.
 
 ## Testing
@@ -59,7 +67,9 @@ an Alpine container under Podman (`tests/images/make.sh`): empty ones,
 and ones with files, copied in by `mkfs.ext4 -d`, one of them as ext4
 was made before `metadata_csum`. Beside each, what e2fsprogs' tools said
 of it, `dumpe2fs` of its superblock and groups, `debugfs` of its inodes,
-which the tests check rext4 against.
+which the tests check rext4 against. And what rext4 writes, checked by
+Linux's `fsck.ext4 -fn` and read back by `dumpe2fs`, in a container the
+tests build once (`tests/images/Containerfile`): so `podman` is needed.
 
 ## Licence
 
