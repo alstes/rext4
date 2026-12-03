@@ -13,7 +13,9 @@
 //! journal for now: files' data written ([`Filesystem::write_at`]) and
 //! cut or grown ([`Filesystem::set_len`]), through extents; new files,
 //! folders and symbolic links ([`Filesystem::create_file`],
-//! [`Filesystem::create_directory`], [`Filesystem::create_symlink`]).
+//! [`Filesystem::create_directory`], [`Filesystem::create_symlink`]),
+//! and removed ([`Filesystem::remove_file`],
+//! [`Filesystem::remove_directory`]).
 //!
 //! The on-disk format, as the Linux kernel documents it:
 //! <https://docs.kernel.org/filesystems/ext4/>.
@@ -44,6 +46,7 @@ pub mod hash;
 mod hashed;
 pub mod inode;
 mod path;
+mod remove;
 pub mod superblock;
 mod write;
 

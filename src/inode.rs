@@ -348,8 +348,13 @@ impl Inode {
         self.set_u32(0x14, now.seconds as u32);
     }
 
+    /// No extended attributes' block: 0 at 0x68 and 0x76.
+    pub(crate) fn clear_attributes_block(&mut self) {
+        self.set_u32(0x68, 0);
+        self.set_u16(0x76, 0);
+    }
+
     /// Its inode changed at `now`.
-    #[allow(dead_code)] // Files removed, next (README, step 5.5).
     pub(crate) fn set_changed(&mut self, now: Timestamp) {
         self.set_time(0x0c, 0x84, now);
     }

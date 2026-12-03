@@ -40,6 +40,10 @@ pub enum Error<E> {
     BadName,
     /// As many entries leading to it as ext4 keeps, 65,000: `EMLINK`.
     TooManyLinks,
+    /// A folder, where a file was wanted: `EISDIR`.
+    IsDirectory,
+    /// A folder with entries, where an empty one was wanted: `ENOTEMPTY`.
+    NotEmpty,
 }
 
 impl<E: fmt::Display> fmt::Display for Error<E> {
@@ -60,6 +64,8 @@ impl<E: fmt::Display> fmt::Display for Error<E> {
             Error::Exists => f.write_str("already there"),
             Error::BadName => f.write_str("not a name an entry can have"),
             Error::TooManyLinks => f.write_str("too many links"),
+            Error::IsDirectory => f.write_str("a folder"),
+            Error::NotEmpty => f.write_str("not empty"),
         }
     }
 }

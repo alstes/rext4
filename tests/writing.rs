@@ -509,3 +509,142 @@ fn hashed_folder_deeper() {
     assert_eq!(levels, [0], "e2fsck -D's index");
     assert_eq!(hashed("hashed-deeper", image, "/few", 4000), 1);
 }
+
+/// Files of each kind removed: through extents, a tree, links short and
+/// long, an empty file; every block back, and Linux lists none.
+#[test]
+fn removed() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let free = (
+        filesystem.superblock().free_blocks(),
+        filesystem.superblock().free_inodes(),
+    );
+    let mut root = filesystem.resolve(b"/", true).unwrap();
+    let mut blocks = 0;
+    for name in [
+        "hello.txt",
+        "numbers.txt",
+        "sparse",
+        "long",
+        "link",
+        "empty",
+    ] {
+        let inode = filesystem
+            .resolve(format!("/{name}").as_bytes(), false)
+            .unwrap();
+        blocks += inode.sectors() / 2;
+        filesystem.remove_file(&mut root, name.as_bytes()).unwrap();
+        assert_eq!(filesystem.find(&root, name.as_bytes()).unwrap(), None);
+    }
+    assert_eq!(
+        (
+            filesystem.superblock().free_blocks(),
+            filesystem.superblock().free_inodes()
+        ),
+        (free.0 + blocks, free.1 + 6)
+    );
+    // In a folder of its own, made and removed, nothing's left.
+    let mut gone = filesystem
+        .create_directory(&mut root, b"gone", 0o755, (0, 0))
+        .unwrap();
+    filesystem
+        .create_file(&mut gone, b"a", 0o644, (0, 0))
+        .unwrap();
+    filesystem
+        .create_symlink(&mut gone, b"b", b"a", (0, 0))
+        .unwrap();
+    assert_eq!(
+        filesystem.remove_directory(&mut root, b"gone"),
+        Err(Error::NotEmpty)
+    );
+    filesystem.remove_file(&mut gone, b"a").unwrap();
+    filesystem.remove_file(&mut gone, b"b").unwrap();
+    let links = root.links();
+    filesystem.remove_directory(&mut root, b"gone").unwrap();
+    assert_eq!(root.links(), links - 1);
+    assert_eq!(
+        (
+            filesystem.superblock().free_blocks(),
+            filesystem.superblock().free_inodes()
+        ),
+        (free.0 + blocks, free.1 + 6)
+    );
+    filesystem.close().unwrap();
+    let image = checked("removed", image, &[("/script.sh", b"#!/bin/sh\necho hi\n")]);
+    let listing = common::debugfs("removed", &image, "ls /");
+    let listing = String::from_utf8_lossy(&listing);
+    for name in ["hello.txt", "numbers.txt", "sparse", "gone"] {
+        assert!(!listing.contains(name), "{name} in {listing}");
+    }
+}
+
+/// The big hashed folder emptied, a name at a time, then removed.
+#[test]
+fn hashed_folder_removed() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let free = filesystem.superblock().free_blocks();
+    let mut root = filesystem.resolve(b"/", true).unwrap();
+    let mut big = filesystem.resolve(b"/big", true).unwrap();
+    let blocks = big.sectors() / 2;
+    for n in 1..=3000 {
+        let name = format!("a-rather-long-name-for-file-number-{n:04}");
+        filesystem.remove_file(&mut big, name.as_bytes()).unwrap();
+    }
+    filesystem.remove_directory(&mut root, b"big").unwrap();
+    assert_eq!(filesystem.superblock().free_blocks(), free + blocks);
+    filesystem.close().unwrap();
+    checked("hashed-removed", image, &[]);
+}
+
+/// Without extents, as ext3: numbers.txt's block map, two levels deep,
+/// given back block by block.
+#[test]
+fn removed_without_extents() {
+    let mut image = common::image("plain-old");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let free = filesystem.superblock().free_blocks();
+    let mut root = filesystem.resolve(b"/", true).unwrap();
+    let numbers = filesystem.resolve(b"/numbers.txt", true).unwrap();
+    let blocks = numbers.sectors() / 2;
+    filesystem.remove_file(&mut root, b"numbers.txt").unwrap();
+    assert_eq!(filesystem.superblock().free_blocks(), free + blocks);
+    filesystem.close().unwrap();
+    checked(
+        "removed-without-extents",
+        image,
+        &[("/hello.txt", b"Hello, ext4!\n")],
+    );
+}
+
+/// What can't be removed: a folder as a file, a file as a folder, what
+/// isn't there, `.` and `..`.
+#[test]
+fn not_removed() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut root = filesystem.resolve(b"/", true).unwrap();
+    assert_eq!(
+        filesystem.remove_file(&mut root, b"folder"),
+        Err(Error::IsDirectory)
+    );
+    assert_eq!(
+        filesystem.remove_directory(&mut root, b"hello.txt"),
+        Err(Error::NotDirectory)
+    );
+    assert_eq!(
+        filesystem.remove_file(&mut root, b"nope"),
+        Err(Error::NotFound)
+    );
+    assert_eq!(
+        filesystem.remove_directory(&mut root, b"."),
+        Err(Error::BadName)
+    );
+    assert_eq!(
+        filesystem.remove_directory(&mut root, b".."),
+        Err(Error::BadName)
+    );
+    filesystem.close().unwrap();
+    checked("not-removed", image, &[]);
+}
