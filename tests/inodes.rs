@@ -111,7 +111,7 @@ fn root() {
 /// the filesystem but unused: all zeros in the old image; in today's,
 /// mkfs.ext4 gave it a checksum and times, but no mode and no links, so
 /// it reads as deleted, as Linux's `__ext4_iget` takes it. And one in
-/// group 1, none of whose inodes was used.
+/// group 3, none of whose inodes was used.
 #[test]
 fn not_inodes() {
     for (name, nine) in [("files", "a deleted inode"), ("old", "an unused inode")] {
@@ -122,7 +122,7 @@ fn not_inodes() {
             (0, "an inode number"),
             (inodes + 1, "an inode number"),
             (9, nine),
-            (3000, "an unused inode"),
+            (7000, "an unused inode"),
         ] {
             assert!(
                 matches!(filesystem.inode(number), Err(Error::Corrupt(said)) if said == why),

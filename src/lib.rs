@@ -5,7 +5,9 @@
 //! its superblock and its block groups' descriptors checked, as Linux
 //! checks them when it mounts one; its inodes, read and checked
 //! ([`Filesystem::inode`]); and files' data, through extents or ext2's
-//! block maps ([`Filesystem::read_at`], [`Filesystem::map`]).
+//! block maps ([`Filesystem::read_at`], [`Filesystem::map`]); folders,
+//! linear and hashed ([`Filesystem::read_dir`], [`Filesystem::find`]);
+//! and paths, through symbolic links ([`Filesystem::resolve`]).
 //!
 //! The on-disk format, as the Linux kernel documents it:
 //! <https://docs.kernel.org/filesystems/ext4/>.
@@ -19,15 +21,19 @@ extern crate std;
 
 mod crc16;
 mod crc32c;
+mod directory;
 mod disk;
 mod error;
 pub mod features;
 mod file;
 mod filesystem;
 pub mod group;
+pub mod hash;
 pub mod inode;
+mod path;
 pub mod superblock;
 
+pub use directory::Entry;
 pub use disk::{Disk, PastEnd};
 pub use error::Error;
 pub use features::Features;

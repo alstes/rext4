@@ -10,9 +10,11 @@ whatever can read and write bytes at an offset.
 
 **Status:** just started. A filesystem is opened, its superblock and its
 block groups' descriptors checked, as Linux checks them before mounting,
-its inodes read, their checksums checked, and files' data read, through
-extents or ext2 and 3's block maps, holes as zeros; folders can't be
-listed yet. The plan is below.
+its inodes read, their checksums checked, files' data read, through
+extents or ext2 and 3's block maps, holes as zeros, folders listed and
+searched, through their hashed index when they have one, and paths
+resolved, through symbolic links: everything to read a filesystem
+Linux made. Nothing's written yet. The plan is below.
 
 ## Goals
 
@@ -45,7 +47,7 @@ filled by Linux, read by rext4; and what rext4 writes, checked by
    (2026-12-03).
 2. ✅ Block groups and inodes (2026-12-03).
 3. ✅ Files' data, through extents, and ext2 and 3's block maps (2026-12-03).
-4. Directories, linear and hashed; paths; symbolic links.
+4. ✅ Directories, linear and hashed; paths; symbolic links (2026-12-03).
 5. Writing, on a filesystem without a journal: files' data, new files
    and folders, removing them, renaming.
 6. The journal: replaying it, then writing through it.

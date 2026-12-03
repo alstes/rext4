@@ -265,6 +265,19 @@ impl Superblock {
         self.features().ro_compat & (ro_compat::METADATA_CSUM | ro_compat::GDT_CSUM) != 0
     }
 
+    /// The seed for hashed directories' hashes: four words at 0xec, all
+    /// zeros for none.
+    pub fn hash_seed(&self) -> [u32; 4] {
+        [0, 1, 2, 3].map(|word| self.u32_at(0xec + 4 * word))
+    }
+
+    /// Whether names' bytes are hashed unsigned, as on the ARM machine
+    /// that made it, say: `s_flags`' bit 0x2; else signed, bit 0x1, as on
+    /// x86, which Linux takes when neither is set.
+    pub fn unsigned_hash(&self) -> bool {
+        self.u32_at(0x160) & 0x2 != 0
+    }
+
     /// The filesystem's UUID.
     pub fn uuid(&self) -> [u8; 16] {
         self.raw[0x68..0x78].try_into().unwrap()

@@ -13,8 +13,8 @@ Inode count:              8192
 Block count:              32768
 Reserved block count:     1638
 Overhead clusters:        6540
-Free blocks:              25795
-Free inodes:              8172
+Free blocks:              25623
+Free inodes:              5165
 First block:              1
 Block size:               1024
 Fragment size:            1024
@@ -25,12 +25,12 @@ Inodes per group:         2048
 Inode blocks per group:   512
 Filesystem created:       Mon Dec  1 00:00:00 2025
 Last mount time:          n/a
-Last write time:          Mon Dec  1 00:00:00 2025
+Last write time:          Thu Dec  3 07:17:53 2026
 Mount count:              0
 Maximum mount count:      -1
-Last checked:             Mon Dec  1 00:00:00 2025
+Last checked:             Thu Dec  3 07:17:53 2026
 Check interval:           0 (<none>)
-Lifetime writes:          4673 kB
+Lifetime writes:          13 MB
 Reserved blocks uid:      0 (user root)
 Reserved blocks gid:      0 (group root)
 First inode:              11

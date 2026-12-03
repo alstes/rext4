@@ -35,7 +35,7 @@ Inode: 2   Type: directory    Mode:  0755   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
 User:     0   Group:     0   Project:     0   Size: 1024
 File ACL: 0
-Links: 4   Blockcount: 2
+Links: 5   Blockcount: 2
 Fragment:  Address: 0    Number: 0    Size: 0
  ctime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
  atime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
@@ -47,109 +47,109 @@ BLOCKS:
 TOTAL: 1
 
 == /hello.txt
-Inode: 16   Type: regular    Mode:  0644   Flags: 0x0
+Inode: 3020   Type: regular    Mode:  0644   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
 User:  1000   Group:  1000   Project:     0   Size: 13
 File ACL: 0
 Links: 1   Blockcount: 2
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
- atime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
+ atime: 0x6b1117a0:00000000 -- Thu Dec  3 07:17:52 2026
  mtime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
 BLOCKS:
-(0):4806
+(0):8838
 TOTAL: 1
 
 == /script.sh
-Inode: 19   Type: regular    Mode:  0755   Flags: 0x0
+Inode: 3026   Type: regular    Mode:  0755   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
 User:     0   Group:   100   Project:     0   Size: 18
 File ACL: 0
 Links: 1   Blockcount: 2
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
- atime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
+ atime: 0x6b1117a0:00000000 -- Thu Dec  3 07:17:52 2026
  mtime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
 BLOCKS:
-(0):5151
+(0):9183
 TOTAL: 1
 
 == /folder
-Inode: 14   Type: directory    Mode:  0755   Flags: 0x20000000
+Inode: 3016   Type: directory    Mode:  0755   Flags: 0x20000000
 Generation: 0    Version: 0x00000000:00000000
 User:  1000   Group:  1000   Project:     0   Size: 1024
 File ACL: 0
 Links: 2   Blockcount: 2
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
- atime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
+ atime: 0x6b1117a0:00000000 -- Thu Dec  3 07:17:52 2026
  mtime: 0x692aa800:00000000 -- Sat Nov 29 08:00:00 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
 BLOCKS:
-(0):4804
+(0):8836
 TOTAL: 1
 
 == /folder/nested.txt
-Inode: 15   Type: regular    Mode:  0644   Flags: 0x0
+Inode: 3017   Type: regular    Mode:  0644   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
 User:  1000   Group:  1000   Project:     0   Size: 14
 File ACL: 0
 Links: 1   Blockcount: 2
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
- atime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
+ atime: 0x6b1117a0:00000000 -- Thu Dec  3 07:17:52 2026
  mtime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
 BLOCKS:
-(0):4805
+(0):8837
 TOTAL: 1
 
 == /numbers.txt
-Inode: 18   Type: regular    Mode:  0644   Flags: 0x0
+Inode: 3025   Type: regular    Mode:  0644   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
 User:     0   Group:     0   Project:     0   Size: 348894
 File ACL: 0
 Links: 1   Blockcount: 688
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
- atime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
+ atime: 0x6b1117a0:00000000 -- Thu Dec  3 07:17:52 2026
  mtime: 0xff2795e4:00000000 -- Thu Aug 27 02:45:56 2105
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
 BLOCKS:
-(0-11):4807-4818, (IND):4819, (12-267):4820-5075, (DIND):5076, (IND):5077, (268-340):5078-5150
+(0-11):8839-8850, (IND):8851, (12-267):8852-9107, (DIND):9108, (IND):9109, (268-340):9110-9182
 TOTAL: 344
 
 == /sparse
-Inode: 20   Type: regular    Mode:  0644   Flags: 0x0
+Inode: 3027   Type: regular    Mode:  0644   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
 User:     0   Group:     0   Project:     0   Size: 39936
 File ACL: 0
 Links: 1   Blockcount: 42
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
- atime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
+ atime: 0x6b1117a0:00000000 -- Thu Dec  3 07:17:52 2026
  mtime: 0xff2795e4:00000000 -- Thu Aug 27 02:45:56 2105
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32
 BLOCKS:
-(0):5152, (2):5153, (4):5154, (6):5155, (8):5156, (10):5157, (IND):5158, (12):5159, (14):5160, (16):5161, (18):5162, (20):5163, (22):5164, (24):5165, (26):5166, (28):5167, (30):5168, (32):5169, (34):5170, (36):5171, (38):5172
+(0):9184, (2):4949, (4):4950, (6):4951, (8):4952, (10):4953, (IND):4954, (12):4955, (14):4956, (16):4957, (18):4958, (20):4959, (22):4960, (24):4961, (26):4962, (28):4963, (30):4964, (32):4965, (34):4966, (36):4967, (38):4968
 TOTAL: 21
 
 == /empty
-Inode: 13   Type: regular    Mode:  04750   Flags: 0x0
+Inode: 3015   Type: regular    Mode:  04750   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
 User:     0   Group:     0   Project:     0   Size: 0
 File ACL: 0
 Links: 1   Blockcount: 0
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
  atime: 0x7fffffff:00000000 -- Tue Jan 19 03:14:07 2038
  mtime: 0x7fffffff:00000000 -- Tue Jan 19 03:14:07 2038
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
@@ -157,14 +157,14 @@ Size of extra inode fields: 32
 BLOCKS:
 
 == /link
-Inode: 17   Type: symlink    Mode:  0777   Flags: 0x0
+Inode: 3021   Type: symlink    Mode:  0777   Flags: 0x0
 Generation: 0    Version: 0x00000000:00000000
 User:     0   Group:     0   Project:     0   Size: 9
 File ACL: 0
 Links: 1   Blockcount: 0
 Fragment:  Address: 0    Number: 0    Size: 0
- ctime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
- atime: 0x6b111599:00000000 -- Thu Dec  3 07:09:13 2026
+ ctime: 0x6b11179f:00000000 -- Thu Dec  3 07:17:51 2026
+ atime: 0x6b1117a0:00000000 -- Thu Dec  3 07:17:52 2026
  mtime: 0x692c39f0:00000000 -- Sun Nov 30 12:34:56 2025
 crtime: 0x692cda80:00000000 -- Mon Dec  1 00:00:00 2025
 Size of extra inode fields: 32

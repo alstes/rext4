@@ -12,7 +12,9 @@
 # - NAME.txt: `dumpe2fs -h`, the superblock;
 # - NAME.groups.txt: `dumpe2fs`'s groups, their descriptors;
 # - NAME.inodes.txt: `debugfs`'s `stat` of each file's inode, and of the
-#   filesystem's own.
+#   filesystem's own;
+# - NAME.folders.txt: `debugfs`'s `ls -p` of two folders;
+# - hashes.txt: `debugfs`'s `dx_hash` of some names.
 set -eu
 cd "$(dirname "$0")"
 podman run --rm -v "$PWD:/out" docker.io/library/alpine:3.23 sh -euc '
@@ -35,6 +37,19 @@ for i in $(seq 0 19); do
 done
 : > tree/empty
 ln -s hello.txt tree/link
+# Symbolic links of each kind: relative, up through ..; absolute; to a
+# folder; longer than the inode'"'"'s 60 bytes, so in a block; and a loop.
+ln -s ../hello.txt tree/folder/up
+ln -s /folder/nested.txt tree/absolute
+ln -s folder tree/folder-link
+ln -s folder/../folder/./../folder/../folder/../folder/../folder/nested.txt tree/long
+ln -s loop-b tree/loop-a
+ln -s loop-a tree/loop-b
+# A big folder, hashed by e2fsck -D below: two levels of index.
+mkdir tree/big
+for i in $(seq -w 1 3000); do : > tree/big/a-rather-long-name-for-file-number-$i; done
+chmod 755 tree/big
+touch -d "2025-11-29 08:00:00" tree/big
 chmod 644 tree/hello.txt tree/folder/nested.txt tree/numbers.txt tree/sparse
 chmod 755 tree/script.sh tree/folder
 chmod 4750 tree/empty
@@ -62,12 +77,35 @@ mkfs.ext4 -q $uuid $options -L files -b 1024 -d tree files.img 32M
 mkfs.ext4 -q $uuid $options -L old -b 1024 \
 	-O ^64bit,^metadata_csum,^metadata_csum_seed,^extent,^flex_bg,uninit_bg \
 	-d tree old.img 32M
+# Folders bigger than a block hashed (htree), as Linux does as they grow.
+for image in files old; do
+	e2fsck -fyD $image.img > /dev/null
+done
 
 for image in 4k 1k files old; do
 	dumpe2fs -h $image.img > /out/$image.txt
 	dumpe2fs $image.img 2>/dev/null | sed -n "/^Group 0:/,\$p" > /out/$image.groups.txt
 	gzip -9n < $image.img > /out/$image.img.gz
 done
+for image in files old; do
+	for folder in / /folder; do
+		echo "== $folder"
+		debugfs -R "ls -p $folder" $image.img 2>/dev/null
+	done > /out/$image.folders.txt
+done
+# Directory hashes, as e2fsprogs works them out: each algorithm, with the
+# images'"'"' seed and with none, for names short, long (more than one
+# round of each), and with a byte past ASCII, where signed and unsigned
+# differ.
+# Its names are only the signed ones; the unsigned, by number: 3, 4, 5.
+for algorithm in legacy half_md4 tea HASHALG_3 HASHALG_4 HASHALG_5; do
+	for seed in 5e6d7c8b-0a1b-4c2d-9e3f-405162738495 00000000-0000-0000-0000-000000000000; do
+		for name in hello café a-rather-long-name-for-file-number-01234 \
+			a-name-of-more-than-thirty-two-bytes-so-two-rounds-of-md4-and-four-of-tea; do
+			echo "$algorithm $seed $(debugfs -R "dx_hash -h $algorithm -s $seed $name" 4k.img 2>/dev/null)"
+		done
+	done
+done > /out/hashes.txt
 for image in files old; do
 	for path in "<7>" "<8>" / /hello.txt /script.sh /folder /folder/nested.txt /numbers.txt /sparse /empty /link; do
 		echo "== $path"

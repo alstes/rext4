@@ -19,6 +19,12 @@ pub enum Error<E> {
     /// The filesystem uses features rext4 doesn't know, or can't read:
     /// those.
     Unsupported(Features),
+    /// No such file or folder: `ENOENT`.
+    NotFound,
+    /// A folder was wanted, and this isn't one: `ENOTDIR`.
+    NotDirectory,
+    /// Too many symbolic links followed, 40, as Linux allows: `ELOOP`.
+    Loop,
 }
 
 impl<E: fmt::Display> fmt::Display for Error<E> {
@@ -29,6 +35,9 @@ impl<E: fmt::Display> fmt::Display for Error<E> {
             Error::Checksum(what) => write!(f, "{what}'s checksum is wrong"),
             Error::Corrupt(what) => write!(f, "corrupt: {what}"),
             Error::Unsupported(features) => write!(f, "features not supported: {features}"),
+            Error::NotFound => f.write_str("no such file or folder"),
+            Error::NotDirectory => f.write_str("not a folder"),
+            Error::Loop => f.write_str("too many symbolic links"),
         }
     }
 }
