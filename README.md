@@ -1,1 +1,50 @@
 # rext4
+
+> **ext4 in Rust, from scratch: reading and writing, the journal too, with no `std`.**
+
+rext4 reads and writes ext4 filesystems, as Linux makes them, without
+`std`: for an operating system's kernel, a bootloader, or a tool on a
+desktop. It's made for [AntonOS](https://github.com/alstes/AntonOS),
+whose disks it will keep, but it knows nothing of AntonOS: a disk is
+whatever can read and write bytes at an offset.
+
+**Status:** just started, nothing works yet. The plan is below.
+
+## Goals
+
+- **Linux's ext4, as `mkfs.ext4` makes it today:** extents, 64-bit,
+  checksums (`metadata_csum`), flexible block groups, hashed directories
+  (htree), the journal (jbd2). What rext4 writes, Linux's `fsck.ext4`
+  finds nothing wrong with, and Linux mounts.
+- **Safe after a power cut:** changes go through the journal, as Linux's
+  do; a journal left to replay is replayed before anything is written.
+- **`no_std`, with `alloc`:** no operating system needed; the disk is a
+  trait.
+- **No `unsafe`:** the crate forbids it.
+- **Easy to read:** each part of the format explained where it's read
+  and written, with the kernel's documentation linked
+  ([ext4's on-disk layout](https://docs.kernel.org/filesystems/ext4/)).
+
+## Not goals, for now
+
+- ext2 and ext3's block maps for files written; read, perhaps.
+- Encryption, compression, case folding, quotas.
+- Speed before correctness.
+
+## The plan
+
+Small steps, each checked against Linux: images made by `mkfs.ext4` and
+filled by Linux, read by rext4; and what rext4 writes, checked by
+`fsck.ext4`.
+
+1. The superblock: what the filesystem is, and which features it uses.
+2. Block groups and inodes.
+3. Files' data, through extents.
+4. Directories, linear and hashed; paths; symbolic links.
+5. Writing, on a filesystem without a journal: files' data, new files
+   and folders, removing them, renaming.
+6. The journal: replaying it, then writing through it.
+
+## Licence
+
+MIT or Apache-2.0, at your choice: `LICENSE-MIT`, `LICENSE-APACHE`.

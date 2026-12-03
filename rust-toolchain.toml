@@ -1,0 +1,4 @@
+[toolchain]
+# The same as AntonOS's, with a target without std, to check rext4 needs none.
+channel = "1.99.0"
+targets = ["aarch64-unknown-none-softfloat"]

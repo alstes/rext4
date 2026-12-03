@@ -1,0 +1,11 @@
+[package]
+name = "rext4"
+version = "0.0.0"
+edition = "2024"
+description = "ext4 in Rust, from scratch: reading and writing, the journal too, with no std"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/alstes/rext4"
+keywords = ["ext4", "filesystem", "no_std"]
+categories = ["filesystem", "no-std", "embedded"]
+
+[dependencies]
