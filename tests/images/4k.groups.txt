@@ -1,0 +1,8 @@
+Group 0: (Blocks 0-2047) csum 0x534f [ITABLE_ZEROED]
+  Primary superblock at 0, Group descriptors at 1-1
+  Block bitmap at 2 (+2), csum 0x3293fbfb
+  Inode bitmap at 18 (+18), csum 0x20381131
+  Inode table at 34-161 (+34)
+  854 free blocks, 2036 free inodes, 2 directories, 2036 unused inodes
+  Free blocks: 1194-2047
+  Free inodes: 13-2048

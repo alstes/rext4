@@ -2,25 +2,20 @@
 //! Linux's `dumpe2fs -h` said of them when they were made
 //! (`tests/images/make.sh`).
 
+mod common;
+
 use std::collections::HashMap;
-use std::io::Read;
 
 use rext4::Superblock;
 
 /// An image, unpacked, and what `dumpe2fs -h` said of it, by name.
 fn image(name: &str) -> (Vec<u8>, HashMap<String, String>) {
-    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/images");
-    let mut image = Vec::new();
-    flate2::read::GzDecoder::new(std::fs::File::open(format!("{folder}/{name}.img.gz")).unwrap())
-        .read_to_end(&mut image)
-        .unwrap();
-    let said = std::fs::read_to_string(format!("{folder}/{name}.txt")).unwrap();
-    let said = said
+    let said = common::said(name, ".txt")
         .lines()
         .filter_map(|line| line.split_once(':'))
         .map(|(key, value)| (key.to_string(), value.trim().to_string()))
         .collect();
-    (image, said)
+    (common::image(name), said)
 }
 
 fn uuid(bytes: [u8; 16]) -> String {
@@ -49,10 +44,11 @@ fn as_dumpe2fs_says(name: &str) {
         number("First block")
     );
     assert_eq!(u64::from(superblock.block_size()), number("Block size"));
-    assert_eq!(
-        u64::from(superblock.descriptor_size()),
-        number("Group descriptor size")
-    );
+    // Not said without 64-bit block numbers: 32 bytes then.
+    let descriptor_size = said
+        .get("Group descriptor size")
+        .map_or(32, |size| size.parse().unwrap());
+    assert_eq!(superblock.descriptor_size(), descriptor_size);
     assert_eq!(
         u64::from(superblock.blocks_per_group()),
         number("Blocks per group")
@@ -76,9 +72,13 @@ fn as_dumpe2fs_says(name: &str) {
         said["Filesystem volume name"].as_bytes()
     );
     assert_eq!(uuid(superblock.uuid()), said["Filesystem UUID"]);
+    // Said only with metadata_csum.
+    if let Some(seed) = said.get("Checksum seed") {
+        assert_eq!(format!("{:#010x}", superblock.checksum_seed()), *seed);
+    }
     assert_eq!(
-        format!("{:#010x}", superblock.checksum_seed()),
-        said["Checksum seed"]
+        superblock.has_metadata_checksums(),
+        said["Filesystem features"].contains("metadata_csum")
     );
     assert_eq!(superblock.clean(), said["Filesystem state"] == "clean");
     assert!(!superblock.needs_recovery());
@@ -94,6 +94,18 @@ fn blocks_of_4_kib() {
 #[test]
 fn blocks_of_1_kib() {
     as_dumpe2fs_says("1k");
+}
+
+/// With files, in four groups.
+#[test]
+fn files() {
+    as_dumpe2fs_says("files");
+}
+
+/// As ext4 was before `metadata_csum`.
+#[test]
+fn old() {
+    as_dumpe2fs_says("old");
 }
 
 /// Too short to hold a superblock.

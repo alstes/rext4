@@ -247,6 +247,24 @@ impl Superblock {
         }
     }
 
+    /// How many blocks a group's part of the inode table takes.
+    pub fn inode_table_blocks(&self) -> u32 {
+        let bytes = u64::from(self.inodes_per_group()) * u64::from(self.inode_size());
+        bytes.div_ceil(u64::from(self.block_size())) as u32
+    }
+
+    /// Whether all metadata has checksums, CRC32C: `metadata_csum`.
+    pub fn has_metadata_checksums(&self) -> bool {
+        self.features().ro_compat & ro_compat::METADATA_CSUM != 0
+    }
+
+    /// Whether group descriptors have checksums: with `metadata_csum`, or
+    /// before it, `uninit_bg` (`gdt_csum`). Groups' unused inodes are
+    /// only counted, and may be left unread, with them.
+    pub fn has_group_checksums(&self) -> bool {
+        self.features().ro_compat & (ro_compat::METADATA_CSUM | ro_compat::GDT_CSUM) != 0
+    }
+
     /// The filesystem's UUID.
     pub fn uuid(&self) -> [u8; 16] {
         self.raw[0x68..0x78].try_into().unwrap()

@@ -1,0 +1,9 @@
+Group 0: (Blocks 1-8191) csum 0x36b1 [ITABLE_ZEROED]
+  Primary superblock at 1, Group descriptors at 2-2
+  Reserved GDT blocks at 3-65
+  Block bitmap at 66 (+65), csum 0xc6b6ce34
+  Inode bitmap at 82 (+81), csum 0x20381131
+  Inode table at 98-609 (+97)
+  6542 free blocks, 2036 free inodes, 2 directories, 2036 unused inodes
+  Free blocks: 1650-8191
+  Free inodes: 13-2048

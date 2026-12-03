@@ -1,8 +1,10 @@
 //! ext4 in Rust, from scratch: reading and writing, the journal too, with
 //! no `std`. See the README for what's planned.
 //!
-//! So far: a filesystem's superblock, read and checked
-//! ([`Superblock::read`]), from a [`Disk`].
+//! So far: a filesystem opened from a [`Disk`] ([`Filesystem::open`]),
+//! its superblock and its block groups' descriptors checked, as Linux
+//! checks them when it mounts one; and its inodes, read and checked
+//! ([`Filesystem::inode`]).
 //!
 //! The on-disk format, as the Linux kernel documents it:
 //! <https://docs.kernel.org/filesystems/ext4/>.
@@ -10,16 +12,24 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+mod crc16;
 mod crc32c;
 mod disk;
 mod error;
 pub mod features;
+mod filesystem;
+pub mod group;
+pub mod inode;
 pub mod superblock;
 
 pub use disk::{Disk, PastEnd};
 pub use error::Error;
 pub use features::Features;
+pub use filesystem::Filesystem;
+pub use group::Group;
+pub use inode::{Inode, Kind, Timestamp};
 pub use superblock::Superblock;

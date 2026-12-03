@@ -1,0 +1,177 @@
+//! A filesystem, opened: its superblock and its groups' descriptors,
+//! checked, as Linux checks them when it mounts one; and its inodes, read
+//! when asked.
+
+use alloc::vec;
+use alloc::vec::Vec;
+
+use crate::features::incompat;
+use crate::group::{self, Group};
+use crate::inode::Inode;
+use crate::{Disk, Error, Superblock};
+
+/// An ext4 filesystem, on a disk.
+pub struct Filesystem<D> {
+    disk: D,
+    superblock: Superblock,
+    /// The groups' descriptors, as read: `s_desc_size` bytes each.
+    descriptors: Vec<u8>,
+}
+
+impl<D: Disk> Filesystem<D> {
+    /// Open the filesystem on `disk`: its superblock, then its groups'
+    /// descriptors, from the block after the superblock's, each checked.
+    pub fn open(disk: D) -> Result<Self, Error<D::Error>> {
+        let superblock = Superblock::read(&disk)?;
+        let size = superblock.descriptor_size() as usize;
+        let groups = superblock.groups() as usize;
+        // The superblock's block is the first data block, small enough:
+        // checked to be inside the filesystem.
+        let first = u64::from(superblock.first_data_block()) + 1;
+        let mut descriptors = vec![0; groups * size];
+        disk.read(first * u64::from(superblock.block_size()), &mut descriptors)
+            .map_err(Error::Disk)?;
+        let filesystem = Filesystem {
+            disk,
+            superblock,
+            descriptors,
+        };
+        for number in 0..groups as u32 {
+            filesystem.check_group(number)?;
+        }
+        Ok(filesystem)
+    }
+
+    /// Its superblock.
+    pub fn superblock(&self) -> &Superblock {
+        &self.superblock
+    }
+
+    /// The disk it's on.
+    pub fn disk(&self) -> &D {
+        &self.disk
+    }
+
+    /// Block group `number`'s descriptor, if there's such a group.
+    pub fn group(&self, number: u32) -> Option<Group> {
+        self.descriptor(number)
+            .map(|bytes| Group::new(number, bytes))
+    }
+
+    /// Inode `number`, read and checked, as Linux's `__ext4_iget` checks
+    /// it: there, in use, its checksum right.
+    pub fn inode(&self, number: u32) -> Result<Inode, Error<D::Error>> {
+        let superblock = &self.superblock;
+        if number == 0 || number > superblock.inodes() {
+            return Err(Error::Corrupt("an inode number"));
+        }
+        let per_group = superblock.inodes_per_group();
+        let index = (number - 1) % per_group;
+        let group = self
+            .group((number - 1) / per_group)
+            .ok_or(Error::Corrupt("an inode number"))?;
+        // With group checksums, a group's inodes never used aren't read:
+        // the table may never have been written there.
+        if superblock.has_group_checksums()
+            && (group.flags() & group::flags::INODE_UNINIT != 0
+                || index >= per_group.saturating_sub(group.unused_inodes()))
+        {
+            return Err(Error::Corrupt("an unused inode"));
+        }
+        let size = superblock.inode_size();
+        let mut raw = vec![0; size as usize];
+        let at = self.offset(group.inode_table(), u64::from(index) * u64::from(size))?;
+        self.read(at, &mut raw)?;
+        let inode = Inode::new(superblock, number, raw);
+        if inode.is_zeros() {
+            return Err(Error::Corrupt("an unused inode"));
+        }
+        if inode.extra_size().is_none() {
+            return Err(Error::Corrupt("an inode's extra size"));
+        }
+        if superblock.has_metadata_checksums() {
+            let (kept, worked_out) = inode.checksums(superblock);
+            if kept != worked_out {
+                return Err(Error::Checksum("an inode"));
+            }
+        }
+        // No directory entry leads to it, and it isn't an orphan, still
+        // open when it was deleted: deleted, or never used.
+        if inode.links() == 0 && (inode.mode() == 0 || inode.deleted() != 0) {
+            return Err(Error::Corrupt("a deleted inode"));
+        }
+        Ok(inode)
+    }
+
+    /// Group `number`'s descriptor's bytes, all of them.
+    fn descriptor(&self, number: u32) -> Option<&[u8]> {
+        let size = self.superblock.descriptor_size() as usize;
+        let start = number as usize * size;
+        self.descriptors.get(start..start + size)
+    }
+
+    /// Check group `number`'s descriptor, as Linux's
+    /// `ext4_check_descriptors` does: its checksum, and that its bitmaps
+    /// and inode table are inside the group, or, with `flex_bg`, inside
+    /// the filesystem, and not on the superblock or the descriptors.
+    fn check_group(&self, number: u32) -> Result<(), Error<D::Error>> {
+        let superblock = &self.superblock;
+        let bytes = self.descriptor(number).unwrap();
+        let group = Group::new(number, bytes);
+        if let Some(checksum) = Group::checksum_of(superblock, number, bytes)
+            && checksum != group.checksum()
+        {
+            return Err(Error::Checksum("a group descriptor"));
+        }
+        let superblock_block = u64::from(superblock.first_data_block());
+        let descriptors_end = superblock_block
+            + (self.descriptors.len() as u64).div_ceil(u64::from(superblock.block_size()));
+        let (first, last) = if superblock.features().incompat & incompat::FLEX_BG != 0 {
+            (superblock_block, superblock.blocks() - 1)
+        } else {
+            let first =
+                superblock_block + u64::from(number) * u64::from(superblock.blocks_per_group());
+            let last = if number == superblock.groups() - 1 {
+                superblock.blocks() - 1
+            } else {
+                first + u64::from(superblock.blocks_per_group()) - 1
+            };
+            (first, last)
+        };
+        let table_end = group.inode_table() + u64::from(superblock.inode_table_blocks()) - 1;
+        for (start, end, what) in [
+            (
+                group.block_bitmap(),
+                group.block_bitmap(),
+                "a group's block bitmap's place",
+            ),
+            (
+                group.inode_bitmap(),
+                group.inode_bitmap(),
+                "a group's inode bitmap's place",
+            ),
+            (
+                group.inode_table(),
+                table_end,
+                "a group's inode table's place",
+            ),
+        ] {
+            if start < first || end > last || start <= descriptors_end && end >= superblock_block {
+                return Err(Error::Corrupt(what));
+            }
+        }
+        Ok(())
+    }
+
+    /// Where byte `within` of block `block` is, from the start.
+    fn offset(&self, block: u64, within: u64) -> Result<u64, Error<D::Error>> {
+        block
+            .checked_mul(u64::from(self.superblock.block_size()))
+            .and_then(|start| start.checked_add(within))
+            .ok_or(Error::Corrupt("a block number"))
+    }
+
+    fn read(&self, offset: u64, buffer: &mut [u8]) -> Result<(), Error<D::Error>> {
+        self.disk.read(offset, buffer).map_err(Error::Disk)
+    }
+}

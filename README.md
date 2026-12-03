@@ -8,8 +8,10 @@ desktop. It's made for AntonOS, an operating system in Rust, not public
 yet, whose disks it will keep; but it knows nothing of AntonOS: a disk is
 whatever can read and write bytes at an offset.
 
-**Status:** just started. The superblock is read and checked, as Linux
-checks it before mounting; files can't be read yet. The plan is below.
+**Status:** just started. A filesystem is opened, its superblock and its
+block groups' descriptors checked, as Linux checks them before mounting,
+and its inodes read, their checksums checked; files' data can't be read
+yet. The plan is below.
 
 ## Goals
 
@@ -40,7 +42,7 @@ filled by Linux, read by rext4; and what rext4 writes, checked by
 
 1. ✅ The superblock: what the filesystem is, and which features it uses
    (2026-12-03).
-2. Block groups and inodes.
+2. ✅ Block groups and inodes (2026-12-03).
 3. Files' data, through extents.
 4. Directories, linear and hashed; paths; symbolic links.
 5. Writing, on a filesystem without a journal: files' data, new files
@@ -50,9 +52,11 @@ filled by Linux, read by rext4; and what rext4 writes, checked by
 ## Testing
 
 `cargo test`. The tests' images are made by Linux's own `mkfs.ext4`, in
-an Alpine container under Podman (`tests/images/make.sh`), the same each
-time; beside each, what `dumpe2fs -h` said of it, which the tests check
-rext4 against.
+an Alpine container under Podman (`tests/images/make.sh`): empty ones,
+and ones with files, copied in by `mkfs.ext4 -d`, one of them as ext4
+was made before `metadata_csum`. Beside each, what e2fsprogs' tools said
+of it, `dumpe2fs` of its superblock and groups, `debugfs` of its inodes,
+which the tests check rext4 against.
 
 ## Licence
 
