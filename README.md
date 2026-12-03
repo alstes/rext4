@@ -48,8 +48,8 @@ filled by Linux, read by rext4; and what rext4 writes, checked by
 2. ✅ Block groups and inodes (2026-12-03).
 3. ✅ Files' data, through extents, and ext2 and 3's block maps (2026-12-03).
 4. ✅ Directories, linear and hashed; paths; symbolic links (2026-12-03).
-5. Writing, on a filesystem without a journal, each part checked by
-   `fsck.ext4`:
+5. ✅ Writing, on a filesystem without a journal, each part checked by
+   `fsck.ext4` (2026-12-03):
    1. ✅ Opening to write: the superblock as Linux's mount writes it
       (2026-12-03).
    2. ✅ Allocating blocks and inodes: bitmaps, groups, free counts
@@ -58,7 +58,7 @@ filled by Linux, read by rext4; and what rext4 writes, checked by
    4. ✅ New files, folders and symbolic links: entries added, linear and
       hashed folders (2026-12-03).
    5. ✅ Removing them (2026-12-03).
-   6. Renaming.
+   6. ✅ Renaming, and more names for a file (2026-12-03).
 6. The journal: replaying it, then writing through it.
 
 ## Testing

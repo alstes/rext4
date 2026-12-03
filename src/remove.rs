@@ -70,7 +70,7 @@ impl<D: Writable> Filesystem<D> {
 
     /// The inode `name` in folder `parent` leads to, if it can be
     /// removed: a name, there.
-    fn entry_to_remove(
+    pub(crate) fn entry_to_remove(
         &self,
         parent: &Inode,
         name: &[u8],
@@ -93,7 +93,11 @@ impl<D: Writable> Filesystem<D> {
     /// it, or, first in its block, its inode 0. Each block is looked
     /// through, a hashed folder's too, which is slower than through its
     /// index, but finds it all the same. The folder changed now.
-    fn delete_entry(&mut self, directory: &mut Inode, name: &[u8]) -> Result<(), Error<D::Error>> {
+    pub(crate) fn delete_entry(
+        &mut self,
+        directory: &mut Inode,
+        name: &[u8],
+    ) -> Result<(), Error<D::Error>> {
         let end = self.entries_end();
         for number in 0..self.directory_blocks(directory)? {
             let Some(mut block) = self.directory_block(directory, number)? else {
@@ -135,7 +139,7 @@ impl<D: Writable> Filesystem<D> {
     /// `ext4_evict_inode`: its data cut to nothing, its blocks and its
     /// extended attributes' block given back, then marked deleted, and
     /// freed.
-    fn evict(&mut self, inode: &mut Inode) -> Result<(), Error<D::Error>> {
+    pub(crate) fn evict(&mut self, inode: &mut Inode) -> Result<(), Error<D::Error>> {
         let fast = self.is_fast_symlink(inode);
         let extents = inode.flags() & flags::EXTENTS != 0;
         self.release_blocks(inode)?;

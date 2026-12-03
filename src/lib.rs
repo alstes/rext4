@@ -14,8 +14,9 @@
 //! cut or grown ([`Filesystem::set_len`]), through extents; new files,
 //! folders and symbolic links ([`Filesystem::create_file`],
 //! [`Filesystem::create_directory`], [`Filesystem::create_symlink`]),
-//! and removed ([`Filesystem::remove_file`],
-//! [`Filesystem::remove_directory`]).
+//! removed ([`Filesystem::remove_file`],
+//! [`Filesystem::remove_directory`]), renamed ([`Filesystem::rename`])
+//! and given more names ([`Filesystem::link`]).
 //!
 //! The on-disk format, as the Linux kernel documents it:
 //! <https://docs.kernel.org/filesystems/ext4/>.
@@ -47,6 +48,7 @@ mod hashed;
 pub mod inode;
 mod path;
 mod remove;
+mod rename;
 pub mod superblock;
 mod write;
 

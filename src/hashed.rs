@@ -199,6 +199,22 @@ impl<D: Writable> Filesystem<D> {
         frame.block[tail + 4..tail + 8].copy_from_slice(&crc.to_le_bytes());
     }
 
+    /// A hashed folder's first block, its index's root, sealed again,
+    /// as after its `..` changed.
+    pub(crate) fn seal_root(&self, directory: &Inode, block: &mut Vec<u8>) {
+        let start = self.index_start(true, block);
+        let mut frame = Frame {
+            number: 0,
+            start,
+            count: usize::from(u16_at(block, start + 2)),
+            room: usize::from(u16_at(block, start)),
+            block: core::mem::take(block),
+            at: 0,
+        };
+        self.seal_index(directory, &mut frame);
+        *block = frame.block;
+    }
+
     /// Write an index block, sealed.
     fn write_index(&mut self, directory: &Inode, frame: &mut Frame) -> Result<(), Error<D::Error>> {
         self.seal_index(directory, frame);

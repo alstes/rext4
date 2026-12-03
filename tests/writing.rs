@@ -648,3 +648,158 @@ fn not_removed() {
     filesystem.close().unwrap();
     checked("not-removed", image, &[]);
 }
+
+/// Renamed in its folder, moved to another, a file replaced, and a
+/// folder moved, plain and hashed, its `..` and its parents' links with
+/// it; Linux reads each where it went, and `fsck.ext4`, which counts
+/// links and checks each `..`, finds nothing wrong.
+#[test]
+fn renamed() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut root = filesystem.resolve(b"/", true).unwrap();
+    let numbers = filesystem
+        .read_file(&filesystem.resolve(b"/numbers.txt", true).unwrap())
+        .unwrap();
+    let mut same = root.clone();
+    filesystem
+        .rename(&mut root, b"hello.txt", &mut same, b"greeting.txt")
+        .unwrap();
+    root = same.clone();
+    let mut folder = filesystem.resolve(b"/folder", true).unwrap();
+    filesystem
+        .rename(&mut root, b"script.sh", &mut folder, b"script.sh")
+        .unwrap();
+    // Over a file: numbers.txt replaces nested.txt, whose blocks go.
+    filesystem
+        .rename(&mut root, b"numbers.txt", &mut folder, b"nested.txt")
+        .unwrap();
+    // A folder, plain, then the hashed one, moved below new ones.
+    let root_links = root.links();
+    let mut a = filesystem
+        .create_directory(&mut root, b"a", 0o755, (0, 0))
+        .unwrap();
+    let mut b = filesystem
+        .create_directory(&mut a, b"b", 0o755, (0, 0))
+        .unwrap();
+    filesystem
+        .rename(&mut root, b"folder", &mut b, b"folder")
+        .unwrap();
+    filesystem
+        .rename(&mut root, b"big", &mut b, b"big")
+        .unwrap();
+    assert_eq!(root.links(), root_links + 1 - 2);
+    assert_eq!(b.links(), 4);
+    filesystem.close().unwrap();
+    let image = checked(
+        "renamed",
+        image,
+        &[
+            ("/greeting.txt", b"Hello, ext4!\n"),
+            ("/a/b/folder/script.sh", b"#!/bin/sh\necho hi\n"),
+            ("/a/b/folder/nested.txt", &numbers),
+        ],
+    );
+    let filesystem = Filesystem::open(&image[..]).unwrap();
+    let up = filesystem.resolve(b"/a/b/big/..", true).unwrap();
+    assert_eq!(
+        up.number(),
+        filesystem.resolve(b"/a/b", true).unwrap().number()
+    );
+    let big = filesystem.resolve(b"/a/b/big", true).unwrap();
+    assert!(
+        filesystem
+            .find(&big, b"a-rather-long-name-for-file-number-1234")
+            .unwrap()
+            .is_some()
+    );
+}
+
+/// An empty folder replaced by a folder; and what can't be: a folder
+/// into itself or below it, a folder over a file, a file over a folder,
+/// over a folder with entries, what isn't there.
+#[test]
+fn renamed_over_folders() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut root = filesystem.resolve(b"/", true).unwrap();
+    let mut a = filesystem
+        .create_directory(&mut root, b"a", 0o755, (0, 0))
+        .unwrap();
+    let mut inside = filesystem
+        .create_directory(&mut a, b"inside", 0o755, (0, 0))
+        .unwrap();
+    filesystem
+        .create_directory(&mut root, b"empty-folder", 0o755, (0, 0))
+        .unwrap();
+    let mut other = root.clone();
+    assert_eq!(
+        filesystem.rename(&mut root, b"a", &mut inside, b"a"),
+        Err(Error::IntoItself)
+    );
+    assert_eq!(
+        filesystem.rename(&mut root, b"a", &mut a, b"a"),
+        Err(Error::IntoItself)
+    );
+    assert_eq!(
+        filesystem.rename(&mut root, b"a", &mut other, b"hello.txt"),
+        Err(Error::NotDirectory)
+    );
+    assert_eq!(
+        filesystem.rename(&mut root, b"hello.txt", &mut other, b"a"),
+        Err(Error::IsDirectory)
+    );
+    assert_eq!(
+        filesystem.rename(&mut root, b"empty-folder", &mut other, b"a"),
+        Err(Error::NotEmpty)
+    );
+    assert_eq!(
+        filesystem.rename(&mut root, b"nope", &mut other, b"x"),
+        Err(Error::NotFound)
+    );
+    let links = root.links();
+    filesystem
+        .rename(&mut root, b"a", &mut other, b"empty-folder")
+        .unwrap();
+    assert_eq!(other.links(), links - 1);
+    filesystem.close().unwrap();
+    let image = checked("renamed-over-folders", image, &[]);
+    let filesystem = Filesystem::open(&image[..]).unwrap();
+    assert!(filesystem.resolve(b"/empty-folder/inside", true).is_ok());
+    assert_eq!(filesystem.resolve(b"/a", true).err(), Some(Error::NotFound));
+}
+
+/// A second name for a file: two links; its first name removed, it's
+/// still there, by the second.
+#[test]
+fn linked() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut root = filesystem.resolve(b"/", true).unwrap();
+    let mut folder = filesystem.resolve(b"/folder", true).unwrap();
+    let mut hello = filesystem.resolve(b"/hello.txt", true).unwrap();
+    filesystem
+        .link(&mut folder, b"hello-again.txt", &mut hello)
+        .unwrap();
+    assert_eq!(hello.links(), 2);
+    let mut subfolder = filesystem.resolve(b"/folder", true).unwrap();
+    assert_eq!(
+        filesystem.link(&mut root, b"x", &mut subfolder),
+        Err(Error::IsDirectory)
+    );
+    filesystem.remove_file(&mut root, b"hello.txt").unwrap();
+    filesystem.close().unwrap();
+    let image = checked(
+        "linked",
+        image,
+        &[("/folder/hello-again.txt", b"Hello, ext4!\n")],
+    );
+    let filesystem = Filesystem::open(&image[..]).unwrap();
+    assert_eq!(
+        filesystem
+            .resolve(b"/folder/hello-again.txt", true)
+            .unwrap()
+            .links(),
+        1
+    );
+}

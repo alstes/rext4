@@ -18,14 +18,14 @@ use crate::{Error, Filesystem, Writable};
 
 /// How many entries may lead to an inode: Linux's `EXT4_LINK_MAX`. A
 /// folder with more folders in it, with `dir_nlink`, counts 1.
-const MOST_LINKS: u16 = 65000;
+pub(crate) const MOST_LINKS: u16 = 65000;
 
 /// The short symbolic links' targets go in the inode, in its 60 bytes:
 /// up to 59, as Linux's `ext4_symlink` keeps them.
 const SHORT_LINK: usize = 60;
 
 /// The kind of file, as an entry says it, with `filetype`.
-fn kind_code(kind: Kind) -> u8 {
+pub(crate) fn kind_code(kind: Kind) -> u8 {
     match kind {
         Kind::Regular => 1,
         Kind::Directory => 2,
@@ -180,7 +180,11 @@ impl<D: Writable> Filesystem<D> {
 
     /// That `name` can be a new entry in folder `parent`: a name, and
     /// not there yet.
-    fn check_new_name(&self, parent: &Inode, name: &[u8]) -> Result<(), Error<D::Error>> {
+    pub(crate) fn check_new_name(
+        &self,
+        parent: &Inode,
+        name: &[u8],
+    ) -> Result<(), Error<D::Error>> {
         if self.writing.is_none() {
             return Err(Error::ReadOnly);
         }

@@ -44,6 +44,8 @@ pub enum Error<E> {
     IsDirectory,
     /// A folder with entries, where an empty one was wanted: `ENOTEMPTY`.
     NotEmpty,
+    /// A folder moved into itself, or a folder below it: `EINVAL`.
+    IntoItself,
 }
 
 impl<E: fmt::Display> fmt::Display for Error<E> {
@@ -66,6 +68,7 @@ impl<E: fmt::Display> fmt::Display for Error<E> {
             Error::TooManyLinks => f.write_str("too many links"),
             Error::IsDirectory => f.write_str("a folder"),
             Error::NotEmpty => f.write_str("not empty"),
+            Error::IntoItself => f.write_str("a folder moved into itself"),
         }
     }
 }
