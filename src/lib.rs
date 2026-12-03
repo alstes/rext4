@@ -46,12 +46,11 @@ pub mod group;
 pub mod hash;
 mod hashed;
 pub mod inode;
-// Its log's blocks are read once journals are replayed (README, step 6.2).
-#[allow(dead_code)]
 pub mod journal;
 mod path;
 mod remove;
 mod rename;
+mod replay;
 pub mod superblock;
 mod write;
 

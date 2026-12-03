@@ -399,6 +399,17 @@ impl Superblock {
         state
     }
 
+    /// Its journal replayed: no longer needing recovery, its checksum
+    /// worked out again.
+    pub(crate) fn set_recovered(&mut self) {
+        let incompat = self.features().incompat & !incompat::RECOVER;
+        self.set_u32(0x60, incompat);
+        if self.has_metadata_checksums() {
+            let checksum = self.checksum();
+            self.raw[0x3fc..].copy_from_slice(&checksum.to_le_bytes());
+        }
+    }
+
     /// Unmounted, as Linux's `ext4_put_super`: its state as it was when
     /// it was mounted, so clean if it was.
     pub(crate) fn unmount(&mut self, state: u16) {
