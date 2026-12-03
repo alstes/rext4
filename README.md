@@ -4,8 +4,8 @@
 
 rext4 reads and writes ext4 filesystems, as Linux makes them, without
 `std`: for an operating system's kernel, a bootloader, or a tool on a
-desktop. It's made for [AntonOS](https://github.com/alstes/AntonOS),
-whose disks it will keep, but it knows nothing of AntonOS: a disk is
+desktop. It's made for AntonOS, an operating system in Rust, not public
+yet, whose disks it will keep; but it knows nothing of AntonOS: a disk is
 whatever can read and write bytes at an offset.
 
 **Status:** just started. The superblock is read and checked, as Linux
