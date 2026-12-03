@@ -59,7 +59,12 @@ filled by Linux, read by rext4; and what rext4 writes, checked by
       hashed folders (2026-12-03).
    5. ✅ Removing them (2026-12-03).
    6. ✅ Renaming, and more names for a file (2026-12-03).
-6. The journal: replaying it, then writing through it.
+6. The journal: replaying it, then writing through it, each part checked
+   against Linux:
+   1. ✅ Reading it: its superblock, as jbd2 checks it (2026-12-03).
+   2. Replaying it, as Linux does after a power cut: the same as
+      `e2fsck`'s replay of the same journal.
+   3. Writing through it: each change a transaction.
 
 ## Testing
 

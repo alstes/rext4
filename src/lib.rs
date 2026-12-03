@@ -46,6 +46,9 @@ pub mod group;
 pub mod hash;
 mod hashed;
 pub mod inode;
+// Its log's blocks are read once journals are replayed (README, step 6.2).
+#[allow(dead_code)]
+pub mod journal;
 mod path;
 mod remove;
 mod rename;
@@ -60,4 +63,5 @@ pub use file::Mapped;
 pub use filesystem::{Clock, Filesystem};
 pub use group::Group;
 pub use inode::{Inode, Kind, Timestamp};
+pub use journal::Journal;
 pub use superblock::Superblock;
