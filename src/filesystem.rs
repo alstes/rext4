@@ -99,10 +99,8 @@ impl<D: Disk> Filesystem<D> {
         {
             return Err(Error::Corrupt("an unused inode"));
         }
-        let size = superblock.inode_size();
-        let mut raw = vec![0; size as usize];
-        let at = self.offset(group.inode_table(), u64::from(index) * u64::from(size))?;
-        self.read(at, &mut raw)?;
+        let mut raw = vec![0; superblock.inode_size() as usize];
+        self.read(self.inode_place(number)?, &mut raw)?;
         let inode = Inode::new(superblock, number, raw);
         if inode.is_zeros() {
             return Err(Error::Corrupt("an unused inode"));
@@ -122,6 +120,20 @@ impl<D: Disk> Filesystem<D> {
             return Err(Error::Corrupt("a deleted inode"));
         }
         Ok(inode)
+    }
+
+    /// Where inode `number` is, in bytes: in its group's part of the
+    /// inode table.
+    pub(crate) fn inode_place(&self, number: u32) -> Result<u64, Error<D::Error>> {
+        let per_group = self.superblock.inodes_per_group();
+        let group = self
+            .group((number.max(1) - 1) / per_group)
+            .ok_or(Error::Corrupt("an inode number"))?;
+        let index = u64::from((number - 1) % per_group);
+        self.offset(
+            group.inode_table(),
+            index * u64::from(self.superblock.inode_size()),
+        )
     }
 
     /// Group `number`'s descriptor's bytes, all of them.
@@ -241,7 +253,7 @@ impl<D: Writable> Filesystem<D> {
     }
 
     /// What time it is, if it's opened to write.
-    fn now(&self) -> Result<Timestamp, Error<D::Error>> {
+    pub(crate) fn now(&self) -> Result<Timestamp, Error<D::Error>> {
         self.writing
             .as_ref()
             .map(|writing| (writing.clock)())

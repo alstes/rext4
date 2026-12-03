@@ -50,9 +50,8 @@ pub fn values(text: &str) -> std::collections::HashMap<String, String> {
 const E2FSPROGS: &str = "localhost/rext4-e2fsprogs";
 
 /// Run e2fsprogs' `command`, with its arguments, on `image`, saved as
-/// `NAME.img` in Cargo's folder for tests' files, in the container: its
-/// output, and whether it ended well.
-pub fn e2fsprogs(name: &str, image: &[u8], command: &[&str]) -> (bool, String) {
+/// `NAME.img` in Cargo's folder for tests' files, in the container.
+fn run(name: &str, image: &[u8], command: &[&str]) -> std::process::Output {
     static BUILT: std::sync::Once = std::sync::Once::new();
     BUILT.call_once(|| {
         let exists = std::process::Command::new("podman")
@@ -67,18 +66,20 @@ pub fn e2fsprogs(name: &str, image: &[u8], command: &[&str]) -> (bool, String) {
             assert!(built.success(), "building {E2FSPROGS}");
         }
     });
-    // Cargo's folder for tests' files; for the crate's own tests,
-    // which Cargo gives none, one beside it.
-    let folder = option_env!("CARGO_TARGET_TMPDIR")
-        .unwrap_or(concat!(env!("CARGO_MANIFEST_DIR"), "/target/tmp"));
-    std::fs::create_dir_all(folder).unwrap();
+    let folder = folder();
     std::fs::write(format!("{folder}/{name}.img"), image).unwrap();
-    let output = std::process::Command::new("podman")
+    std::process::Command::new("podman")
         .args(["run", "--rm", "-v", &format!("{folder}:/images"), E2FSPROGS])
         .args(command)
         .arg(format!("/images/{name}.img"))
         .output()
-        .unwrap();
+        .unwrap()
+}
+
+/// What e2fsprogs' `command` says of `image`, all it writes, and whether
+/// it ended well.
+pub fn e2fsprogs(name: &str, image: &[u8], command: &[&str]) -> (bool, String) {
+    let output = run(name, image, command);
     let said = String::from_utf8_lossy(&output.stdout).into_owned()
         + &String::from_utf8_lossy(&output.stderr);
     (output.status.success(), said)
@@ -96,4 +97,29 @@ pub fn dumpe2fs(name: &str, image: &[u8]) -> String {
     let (fine, said) = e2fsprogs(name, image, &["dumpe2fs", "-h"]);
     assert!(fine, "dumpe2fs of {name}:\n{said}");
     said
+}
+
+/// Cargo's folder for tests' files; for the crate's own tests, which
+/// Cargo gives none, one beside it.
+fn folder() -> &'static str {
+    let folder = option_env!("CARGO_TARGET_TMPDIR")
+        .unwrap_or(concat!(env!("CARGO_MANIFEST_DIR"), "/target/tmp"));
+    std::fs::create_dir_all(folder).unwrap();
+    folder
+}
+
+/// What `debugfs -R REQUEST` says of `image`, as Linux's e2fsprogs read
+/// it: a file's contents, for `cat PATH`.
+pub fn debugfs(name: &str, image: &[u8], request: &str) -> Vec<u8> {
+    let output = run(name, image, &["debugfs", "-R", request]);
+    assert!(output.status.success(), "debugfs {request} of {name}");
+    output.stdout
+}
+
+/// `image`, changed by `debugfs -w -R REQUEST`, as Linux's e2fsprogs
+/// changes it.
+pub fn debugfs_changed(name: &str, image: &[u8], request: &str) -> Vec<u8> {
+    let (fine, said) = e2fsprogs(name, image, &["debugfs", "-w", "-R", request]);
+    assert!(fine, "debugfs -w {request} of {name}: {said}");
+    std::fs::read(format!("{}/{name}.img", folder())).unwrap()
 }

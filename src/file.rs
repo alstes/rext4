@@ -49,22 +49,22 @@ pub enum Mapped {
 }
 
 /// An extent node's header's mark.
-const EXTENT_MAGIC: u16 = 0xf30a;
+pub(crate) const EXTENT_MAGIC: u16 = 0xf30a;
 /// An extent node's header, and each entry, are 12 bytes.
-const ENTRY: usize = 12;
+pub(crate) const ENTRY: usize = 12;
 /// How deep an extent tree may be (Linux's `EXT4_MAX_EXTENT_DEPTH`).
-const MOST_DEPTH: u16 = 5;
+pub(crate) const MOST_DEPTH: u16 = 5;
 /// An extent longer than this is unwritten, its length this less.
-const MOST_WRITTEN: u16 = 32768;
+pub(crate) const MOST_WRITTEN: u16 = 32768;
 /// The block number past a file's last.
 const BLOCKS_END: u64 = 1 << 32;
 
 /// An extent node's header: how many entries it has, how many it has
 /// room for, and its depth, 0 for the extents themselves.
-struct Header {
-    entries: usize,
-    room: usize,
-    depth: u16,
+pub(crate) struct Header {
+    pub(crate) entries: usize,
+    pub(crate) room: usize,
+    pub(crate) depth: u16,
 }
 
 impl<D: Disk> Filesystem<D> {
@@ -253,7 +253,11 @@ impl<D: Disk> Filesystem<D> {
     /// An extent node's header, checked: its mark, its entries within its
     /// room, its room within its bytes, and, for a node below the root,
     /// the depth its parent says, `depth`.
-    fn extent_header(&self, node: &[u8], depth: Option<u16>) -> Result<Header, Error<D::Error>> {
+    pub(crate) fn extent_header(
+        &self,
+        node: &[u8],
+        depth: Option<u16>,
+    ) -> Result<Header, Error<D::Error>> {
         let header = Header {
             entries: usize::from(u16_at(node, 2)),
             room: usize::from(u16_at(node, 4)),
@@ -274,7 +278,11 @@ impl<D: Disk> Filesystem<D> {
     /// checksum, in the 4 bytes after its room for entries, CRC32C from
     /// the inode's seed over what's before (Linux's
     /// `ext4_extent_block_csum`).
-    fn check_extent_block(&self, inode: &Inode, node: &[u8]) -> Result<(), Error<D::Error>> {
+    pub(crate) fn check_extent_block(
+        &self,
+        inode: &Inode,
+        node: &[u8],
+    ) -> Result<(), Error<D::Error>> {
         if !self.superblock.has_metadata_checksums() {
             return Ok(());
         }
@@ -342,10 +350,10 @@ impl<D: Disk> Filesystem<D> {
     }
 }
 
-fn u16_at(bytes: &[u8], at: usize) -> u16 {
+pub(crate) fn u16_at(bytes: &[u8], at: usize) -> u16 {
     u16::from_le_bytes([bytes[at], bytes[at + 1]])
 }
 
-fn u32_at(bytes: &[u8], at: usize) -> u32 {
+pub(crate) fn u32_at(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
 }

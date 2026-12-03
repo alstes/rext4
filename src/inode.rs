@@ -81,6 +81,15 @@ impl Timestamp {
             nanoseconds: extra >> 2,
         }
     }
+
+    /// The time as `decode` takes it: its 32 bits, and its extra bits,
+    /// as Linux's `ext4_encode_extra_time`, the seconds past what 32
+    /// signed bits hold, in 2³² seconds, and the nanoseconds.
+    pub fn encode(&self) -> (u32, u32) {
+        let base = self.seconds as u32;
+        let epochs = ((self.seconds - i64::from(base as i32)) >> 32) as u32 & 3;
+        (base, epochs | self.nanoseconds << 2)
+    }
 }
 
 /// An inode, checked.
@@ -284,6 +293,71 @@ impl Inode {
     /// When it was deleted, if it was: 0 if not.
     pub fn deleted(&self) -> u32 {
         self.u32_at(0x14)
+    }
+
+    /// Its size changed.
+    pub(crate) fn set_size(&mut self, size: u64) {
+        self.set_u32(0x04, size as u32);
+        self.set_u32(0x6c, (size >> 32) as u32);
+    }
+
+    /// How much of the disk it takes changed, in 512-byte sectors: with
+    /// `huge_file`, up to 2⁴⁸; else 2³². Linux's `ext4_inode_blocks_set`,
+    /// but for counting in filesystem blocks, past 2⁴⁸ sectors, 128 TiB,
+    /// which rext4 doesn't.
+    pub(crate) fn set_sectors(&mut self, sectors: u64) -> bool {
+        let most = if self.huge_file { 1 << 48 } else { 1 << 32 };
+        if sectors >= most {
+            return false;
+        }
+        self.set_u32(0x1c, sectors as u32);
+        if self.huge_file {
+            self.set_u16(0x74, (sectors >> 32) as u16);
+            self.set_u32(0x20, self.flags() & !flags::HUGE_FILE);
+        }
+        true
+    }
+
+    /// Its data changed at `now`, so its inode too.
+    pub(crate) fn set_modified(&mut self, now: Timestamp) {
+        self.set_time(0x10, 0x88, now);
+        self.set_time(0x0c, 0x84, now);
+    }
+
+    /// Its 60 bytes, where its data is.
+    pub(crate) fn block_area_mut(&mut self) -> &mut [u8] {
+        &mut self.raw[0x28..0x64]
+    }
+
+    /// Its checksum worked out again, if the filesystem has them, so it
+    /// can be written.
+    pub(crate) fn seal(&mut self, superblock: &Superblock) {
+        if !superblock.has_metadata_checksums() {
+            return;
+        }
+        let (_, checksum) = self.checksums(superblock);
+        self.set_u16(CHECKSUM_LOW, checksum as u16);
+        if self.fits(CHECKSUM_HIGH, 2) {
+            self.set_u16(CHECKSUM_HIGH, (checksum >> 16) as u16);
+        }
+    }
+
+    /// A time: its 32 bits at `base`, its extra bits at `extra` if
+    /// there's room.
+    fn set_time(&mut self, base: usize, extra: usize, time: Timestamp) {
+        let (low, high) = time.encode();
+        self.set_u32(base, low);
+        if self.fits(extra, 4) {
+            self.set_u32(extra, high);
+        }
+    }
+
+    fn set_u16(&mut self, at: usize, value: u16) {
+        self.raw[at..at + 2].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn set_u32(&mut self, at: usize, value: u32) {
+        self.raw[at..at + 4].copy_from_slice(&value.to_le_bytes());
     }
 
     /// The time whose 32 bits are at `base`, and whose extra bits at

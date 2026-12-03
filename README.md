@@ -54,7 +54,7 @@ filled by Linux, read by rext4; and what rext4 writes, checked by
       (2026-12-03).
    2. ✅ Allocating blocks and inodes: bitmaps, groups, free counts
       (2026-12-03).
-   3. Files' data: written, grown, cut, through extents.
+   3. ✅ Files' data: written, grown, cut, through extents (2026-12-03).
    4. New files, folders and symbolic links: entries added, linear and
       hashed folders.
    5. Removing them.

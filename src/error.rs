@@ -29,6 +29,10 @@ pub enum Error<E> {
     ReadOnly,
     /// No free blocks, or inodes, left: `ENOSPC`.
     NoSpace,
+    /// Something rext4 reads but doesn't write: what.
+    NotWritable(&'static str),
+    /// Past the largest file ext4 keeps: `EFBIG`.
+    TooBig,
 }
 
 impl<E: fmt::Display> fmt::Display for Error<E> {
@@ -44,6 +48,8 @@ impl<E: fmt::Display> fmt::Display for Error<E> {
             Error::Loop => f.write_str("too many symbolic links"),
             Error::ReadOnly => f.write_str("opened only to read"),
             Error::NoSpace => f.write_str("no space left"),
+            Error::NotWritable(what) => write!(f, "rext4 doesn't write {what}"),
+            Error::TooBig => f.write_str("too big"),
         }
     }
 }

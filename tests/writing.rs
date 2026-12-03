@@ -95,3 +95,183 @@ fn read_only_closed() {
     filesystem.close().unwrap();
     assert!(image == before, "written to");
 }
+
+/// What rext4 wrote, closed and checked: `fsck.ext4` finds nothing
+/// wrong, and Linux's `debugfs` reads each of `files` as rext4 does, and
+/// as expected.
+fn checked(name: &str, image: Vec<u8>, files: &[(&str, &[u8])]) -> Vec<u8> {
+    common::fsck(name, &image);
+    let filesystem = Filesystem::open(&image[..]).unwrap();
+    for &(path, expected) in files {
+        let inode = filesystem.resolve(path.as_bytes(), true).unwrap();
+        let read = filesystem.read_file(&inode).unwrap();
+        assert!(read == expected, "{name}: {path}, as rext4 reads it");
+        let linux = common::debugfs(name, &image, &format!("cat {path}"));
+        assert!(linux == expected, "{name}: {path}, as debugfs reads it");
+    }
+    image
+}
+
+/// Some bytes, different from block to block.
+fn pattern(length: usize, seed: usize) -> Vec<u8> {
+    (0..length).map(|i| ((i * 7 + seed) % 251) as u8).collect()
+}
+
+/// Written over, then past its end, a gap of zeros between.
+#[test]
+fn written_over_and_past() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut hello = filesystem.resolve(b"/hello.txt", true).unwrap();
+    filesystem.write_at(&mut hello, 0, b"Howdy").unwrap();
+    filesystem.write_at(&mut hello, 20, b"!").unwrap();
+    assert_eq!(hello.size(), 21);
+    assert_eq!(hello.modified().seconds, NOW);
+    filesystem.close().unwrap();
+    checked(
+        "written-over",
+        image,
+        &[("/hello.txt", b"Howdy, ext4!\n\0\0\0\0\0\0\0!")],
+    );
+}
+
+/// Grown by 200 KiB, and written across blocks in its middle.
+#[test]
+fn grown() {
+    let mut image = common::image("plain");
+    let mut expected: Vec<u8> = (1..=60000)
+        .flat_map(|n| format!("{n}\n").into_bytes())
+        .collect();
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut numbers = filesystem.resolve(b"/numbers.txt", true).unwrap();
+    let more = pattern(200 * 1024, 1);
+    filesystem
+        .write_at(&mut numbers, expected.len() as u64, &more)
+        .unwrap();
+    expected.extend(&more);
+    let middle = pattern(5000, 2);
+    filesystem.write_at(&mut numbers, 1000, &middle).unwrap();
+    expected[1000..6000].copy_from_slice(&middle);
+    filesystem.close().unwrap();
+    checked("grown", image, &[("/numbers.txt", &expected)]);
+}
+
+/// The sparse file's holes filled: its 20 blocks, every other, in a
+/// tree; the 20 between, new.
+#[test]
+fn holes_filled() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut sparse = filesystem.resolve(b"/sparse", true).unwrap();
+    let mut expected = filesystem.read_file(&sparse).unwrap();
+    for hole in (1..39).step_by(2) {
+        let data = pattern(1024, hole);
+        filesystem
+            .write_at(&mut sparse, hole as u64 * 1024, &data)
+            .unwrap();
+        expected[hole * 1024..(hole + 1) * 1024].copy_from_slice(&data);
+    }
+    filesystem.close().unwrap();
+    checked("holes-filled", image, &[("/sparse", &expected)]);
+}
+
+/// A byte every other block, 700 of them: so many extents that the tree
+/// is two levels below the inode, as 336 fit in one, 4 blocks of 84.
+#[test]
+fn deep_tree() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut empty = filesystem.resolve(b"/empty", true).unwrap();
+    let mut expected = vec![0; 1398 * 1024 + 1];
+    for n in 0..700 {
+        let at = n * 2 * 1024;
+        filesystem
+            .write_at(&mut empty, at as u64, &[n as u8 | 1])
+            .unwrap();
+        expected[at] = n as u8 | 1;
+    }
+    // The root's depth, in the inode's extent header.
+    assert_eq!(empty.block_area()[6], 2);
+    filesystem.close().unwrap();
+    checked("deep-tree", image, &[("/empty", &expected)]);
+}
+
+/// Cut short, its blocks given back, and grown again, as a hole: the
+/// rest of the last block kept reads as zeros. And the tree's file cut
+/// to three blocks, its tree back in the inode.
+#[test]
+fn cut() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let free = filesystem.superblock().free_blocks();
+    let mut numbers = filesystem.resolve(b"/numbers.txt", true).unwrap();
+    let mut expected = filesystem.read_file(&numbers).unwrap();
+    let blocks = numbers.sectors() / 2;
+    filesystem.set_len(&mut numbers, 1000).unwrap();
+    assert_eq!(filesystem.superblock().free_blocks(), free + blocks - 1);
+    filesystem.set_len(&mut numbers, 5000).unwrap();
+    expected.truncate(1000);
+    expected.resize(5000, 0);
+    let mut sparse = filesystem.resolve(b"/sparse", true).unwrap();
+    let mut short = filesystem.read_file(&sparse).unwrap();
+    filesystem.set_len(&mut sparse, 3000).unwrap();
+    short.truncate(3000);
+    assert_eq!(sparse.block_area()[6], 0, "the tree's depth");
+    filesystem.close().unwrap();
+    checked(
+        "cut",
+        image,
+        &[("/numbers.txt", &expected), ("/sparse", &short)],
+    );
+}
+
+/// Blocks allocated by Linux's `fallocate`, unwritten, written in the
+/// middle: that block written, the zeros around it, the rest unwritten.
+#[test]
+fn unwritten_written() {
+    let image = common::image("plain");
+    let mut image = common::debugfs_changed("fallocated", &image, "fallocate /empty 0 9");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut empty = filesystem.resolve(b"/empty", true).unwrap();
+    assert!(matches!(
+        filesystem.map(&empty, 0).unwrap(),
+        rext4::Mapped::Unwritten { .. }
+    ));
+    filesystem.write_at(&mut empty, 2048 + 5, b"abc").unwrap();
+    assert!(matches!(
+        filesystem.map(&empty, 2).unwrap(),
+        rext4::Mapped::Data { blocks: 1, .. }
+    ));
+    assert!(matches!(
+        filesystem.map(&empty, 3).unwrap(),
+        rext4::Mapped::Unwritten { .. }
+    ));
+    filesystem.close().unwrap();
+    let mut expected = vec![0; 2048 + 8];
+    expected[2053..].copy_from_slice(b"abc");
+    checked("unwritten-written", image, &[("/empty", &expected)]);
+}
+
+/// A file through ext2's block maps: read, not written.
+#[test]
+fn block_map_not_written() {
+    let mut image = common::image("plain-old");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut hello = filesystem.resolve(b"/hello.txt", true).unwrap();
+    assert!(matches!(
+        filesystem.write_at(&mut hello, 0, b"x"),
+        Err(Error::NotWritable(_))
+    ));
+}
+
+/// Opened only to read: no writing.
+#[test]
+fn read_only_not_written() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open(&mut image[..]).unwrap();
+    let mut hello = filesystem.resolve(b"/hello.txt", true).unwrap();
+    assert_eq!(
+        filesystem.write_at(&mut hello, 0, b"x"),
+        Err(Error::ReadOnly)
+    );
+}
