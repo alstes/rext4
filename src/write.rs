@@ -431,6 +431,22 @@ impl<D: Writable> Filesystem<D> {
         Ok(())
     }
 
+    /// Change who may read, write and run `inode`, as `chmod`: the low 12
+    /// bits of `permissions`, its kind kept, and its inode changed now,
+    /// as Linux's `ext4_setattr`.
+    pub fn set_permissions(
+        &mut self,
+        inode: &mut Inode,
+        permissions: u16,
+    ) -> Result<(), Error<D::Error>> {
+        self.transaction(|filesystem| {
+            inode.set_permissions(permissions);
+            let now = filesystem.now()?;
+            inode.set_changed(now);
+            filesystem.write_inode(inode)
+        })
+    }
+
     /// Make `inode`'s file `size` bytes long, as `truncate`: shorter,
     /// the blocks past its end given back, and the rest of its last block
     /// zeroed, so it reads as zeros if it grows again; longer, a hole.

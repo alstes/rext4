@@ -336,6 +336,12 @@ impl Inode {
         self.set_u32(0x20, flags);
     }
 
+    /// Who may read, write and run it changed: the mode's low 12 bits,
+    /// its kind kept.
+    pub(crate) fn set_permissions(&mut self, permissions: u16) {
+        self.set_u16(0x00, (self.mode() & 0xf000) | (permissions & 0o7777));
+    }
+
     /// How many entries lead to it changed.
     pub(crate) fn set_links(&mut self, links: u16) {
         self.set_u16(0x1a, links);

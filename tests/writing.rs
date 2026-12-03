@@ -787,3 +787,33 @@ fn linked() {
         1
     );
 }
+
+/// Permissions changed, as `chmod`: the kind kept, the set-user bit too,
+/// as Linux's `debugfs` reads them.
+#[test]
+fn permissions_changed() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut hello = filesystem.resolve(b"/hello.txt", true).unwrap();
+    let mut folder = filesystem.resolve(b"/folder", true).unwrap();
+    filesystem.set_permissions(&mut hello, 0o4750).unwrap();
+    filesystem.set_permissions(&mut folder, 0o700).unwrap();
+    assert_eq!(hello.permissions(), 0o4750);
+    filesystem.close().unwrap();
+    let image = checked("permissions", image, &[("/hello.txt", b"Hello, ext4!\n")]);
+    let filesystem = Filesystem::open(&image[..]).unwrap();
+    let hello = filesystem.resolve(b"/hello.txt", true).unwrap();
+    assert_eq!(hello.mode(), 0o104750);
+    assert_eq!(hello.changed().seconds, NOW);
+    let mode = |path: &str| {
+        let said = common::debugfs("permissions", &image, &format!("stat {path}"));
+        let said = String::from_utf8_lossy(&said).to_string();
+        said.split("Mode:")
+            .nth(1)
+            .and_then(|rest| rest.split_whitespace().next())
+            .unwrap_or_default()
+            .to_string()
+    };
+    assert_eq!(mode("/hello.txt"), "04750");
+    assert_eq!(mode("/folder"), "0700");
+}

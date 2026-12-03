@@ -58,7 +58,8 @@ filled by Linux, read by rext4; and what rext4 writes, checked by
    4. ✅ New files, folders and symbolic links: entries added, linear and
       hashed folders (2026-12-03).
    5. ✅ Removing them (2026-12-03).
-   6. ✅ Renaming, and more names for a file (2026-12-03).
+   6. ✅ Renaming, and more names for a file; permissions changed, as
+      `chmod` (2026-12-03).
 6. ✅ The journal: replaying it, then writing through it, each part checked
    against Linux (2026-12-03):
    1. ✅ Reading it: its superblock, as jbd2 checks it (2026-12-03).
