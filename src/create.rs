@@ -52,7 +52,7 @@ fn mode_bits(kind: Kind) -> u16 {
 
 /// An entry's length, as kept: in 16 bits; with 64 KiB blocks, as
 /// Linux's `ext4_rec_len_to_disk` keeps the longer ones.
-fn record_length_kept(length: usize, block_size: usize) -> u16 {
+pub(crate) fn record_length_kept(length: usize, block_size: usize) -> u16 {
     if block_size < 65536 {
         length as u16
     } else if length == 65536 {
@@ -246,7 +246,7 @@ impl<D: Writable> Filesystem<D> {
 
     /// How long a block's entries may go: to its end, or to its checksum's
     /// entry, with `metadata_csum`.
-    fn entries_end(&self) -> usize {
+    pub(crate) fn entries_end(&self) -> usize {
         let block_size = self.superblock.block_size() as usize;
         if self.superblock.has_metadata_checksums() {
             block_size - TAIL
@@ -282,7 +282,7 @@ impl<D: Writable> Filesystem<D> {
     /// A folder's block's checksum entry, with `metadata_csum`: inode 0,
     /// 12 bytes long, no name, its mark, then CRC32C from the folder's
     /// inode's seed over the block before it.
-    fn seal_entries_block(&self, directory: &Inode, block: &mut [u8]) {
+    pub(crate) fn seal_entries_block(&self, directory: &Inode, block: &mut [u8]) {
         if !self.superblock.has_metadata_checksums() {
             return;
         }
@@ -315,6 +315,58 @@ impl<D: Writable> Filesystem<D> {
         block
     }
 
+    /// Add an entry for `inode`, `name`, of `kind`, to a folder's block
+    /// of entries, `block`, if it has room: in an entry's unused space,
+    /// the entry made shorter, or in an entry unused. Whether it had.
+    pub(crate) fn add_to_block(
+        &self,
+        block: &mut [u8],
+        name: &[u8],
+        inode: u32,
+        kind: Kind,
+    ) -> Result<bool, Error<D::Error>> {
+        let needed = entry_size(name.len());
+        let end = self.entries_end();
+        let mut at = 0;
+        while at < end {
+            let length = self.entry_length(block, at)?;
+            let used = if u32_at(block, at) == 0 {
+                0
+            } else {
+                entry_size(usize::from(block[at + 6]))
+            };
+            if length - used >= needed {
+                if used > 0 {
+                    // The entry there made as short as it can be.
+                    let kept = record_length_kept(used, block.len());
+                    block[at + 4..at + 6].copy_from_slice(&kept.to_le_bytes());
+                }
+                self.put_entry(block, at + used, length - used, inode, name, kind);
+                return Ok(true);
+            }
+            at += length;
+        }
+        Ok(false)
+    }
+
+    /// Write `directory`'s block of entries `number`, sealed, and say the
+    /// folder changed now.
+    pub(crate) fn write_entries_block(
+        &mut self,
+        directory: &mut Inode,
+        number: u32,
+        block: &mut [u8],
+    ) -> Result<(), Error<D::Error>> {
+        self.seal_entries_block(directory, block);
+        let crate::Mapped::Data { start, .. } = self.map(directory, number)? else {
+            return Err(Error::Corrupt("a folder's block"));
+        };
+        self.write(self.offset(start, 0)?, block)?;
+        let now = self.now()?;
+        directory.set_modified(now);
+        self.write_inode(directory)
+    }
+
     /// Add an entry for `inode`, `name`, of `kind`, to folder
     /// `directory`, as Linux's `add_dirent_to_buf`: in the first room
     /// for it, else in a new block; the folder changed now.
@@ -328,40 +380,16 @@ impl<D: Writable> Filesystem<D> {
         let hashed = self.superblock.features().compat & crate::features::compat::DIR_INDEX != 0
             && directory.flags() & flags::INDEX != 0;
         if hashed {
-            return Err(Error::NotWritable("a hashed folder's entries, yet"));
+            return self.add_hashed_entry(directory, name, inode, kind);
         }
-        let needed = entry_size(name.len());
         let end = self.entries_end();
         for number in 0..self.directory_blocks(directory)? {
             let Some(mut block) = self.directory_block(directory, number)? else {
                 continue;
             };
             self.check_entries_block(directory, &block)?;
-            let mut at = 0;
-            while at < end {
-                let length = self.entry_length(&block, at)?;
-                let used = if u32_at(&block, at) == 0 {
-                    0
-                } else {
-                    entry_size(usize::from(block[at + 6]))
-                };
-                if length - used >= needed {
-                    if used > 0 {
-                        // The entry there made as short as it can be.
-                        let kept = record_length_kept(used, block.len());
-                        block[at + 4..at + 6].copy_from_slice(&kept.to_le_bytes());
-                    }
-                    self.put_entry(&mut block, at + used, length - used, inode, name, kind);
-                    self.seal_entries_block(directory, &mut block);
-                    let crate::Mapped::Data { start, .. } = self.map(directory, number)? else {
-                        return Err(Error::Corrupt("a folder's block"));
-                    };
-                    self.write(self.offset(start, 0)?, &block)?;
-                    let now = self.now()?;
-                    directory.set_modified(now);
-                    return self.write_inode(directory);
-                }
-                at += length;
+            if self.add_to_block(&mut block, name, inode, kind)? {
+                return self.write_entries_block(directory, number, &mut block);
             }
         }
         let mut block = vec![0; self.superblock.block_size() as usize];

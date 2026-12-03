@@ -53,28 +53,28 @@ pub(crate) const TAIL_MARK: u8 = 0xde;
 /// An index's entries: 8 bytes, a hash and a block; the first's hash's
 /// place holding how many entries there are room for, and how many there
 /// are.
-const INDEX_ENTRY: usize = 8;
+pub(crate) const INDEX_ENTRY: usize = 8;
 /// An index block's checksum, after its room for entries: 4 bytes kept
 /// zero, then the checksum.
-const INDEX_TAIL: usize = 8;
+pub(crate) const INDEX_TAIL: usize = 8;
 
 /// One level of a hashed folder's index, as `dx_probe` keeps it: the
 /// block, where its entries start, how many, and which was taken.
-struct Level {
-    block: Vec<u8>,
-    start: usize,
-    count: usize,
-    at: usize,
+pub(crate) struct Level {
+    pub(crate) block: Vec<u8>,
+    pub(crate) start: usize,
+    pub(crate) count: usize,
+    pub(crate) at: usize,
 }
 
 impl Level {
-    fn hash(&self, index: usize) -> u32 {
+    pub(crate) fn hash(&self, index: usize) -> u32 {
         u32_at(&self.block, self.start + INDEX_ENTRY * index)
     }
 
     /// Which of the folder's blocks entry `index` points at: its low 28
     /// bits, as Linux's `dx_get_block`.
-    fn pointer(&self, index: usize) -> u32 {
+    pub(crate) fn pointer(&self, index: usize) -> u32 {
         u32_at(&self.block, self.start + INDEX_ENTRY * index + 4) & 0x0fff_ffff
     }
 }
@@ -219,7 +219,7 @@ impl<D: Disk> Filesystem<D> {
     /// Whether block `number` of `directory` is a hashed folder's index:
     /// its first block, or a block whose one entry is unused and takes it
     /// all (Linux's `is_dx_internal_node`).
-    fn is_index_block(&self, directory: &Inode, number: u32, block: &[u8]) -> bool {
+    pub(crate) fn is_index_block(&self, directory: &Inode, number: u32, block: &[u8]) -> bool {
         if self.superblock.features().compat & compat::DIR_INDEX == 0
             || directory.flags() & flags::INDEX == 0
         {
@@ -260,7 +260,7 @@ impl<D: Disk> Filesystem<D> {
     /// Where an index block's entries start: after the root's `.`, `..`
     /// and the index's information, or after an internal block's one
     /// unused entry.
-    fn index_start(&self, number_is_root: bool, block: &[u8]) -> usize {
+    pub(crate) fn index_start(&self, number_is_root: bool, block: &[u8]) -> usize {
         if number_is_root {
             0x18 + usize::from(block[0x1d])
         } else {
@@ -272,7 +272,11 @@ impl<D: Disk> Filesystem<D> {
     /// entries, CRC32C from the folder's inode's seed over the block up to
     /// its last entry, then the 4 bytes kept zero, then a zero checksum
     /// (Linux's `ext4_dx_csum`).
-    fn check_index_block(&self, directory: &Inode, block: &[u8]) -> Result<(), Error<D::Error>> {
+    pub(crate) fn check_index_block(
+        &self,
+        directory: &Inode,
+        block: &[u8],
+    ) -> Result<(), Error<D::Error>> {
         if !self.superblock.has_metadata_checksums() {
             return Ok(());
         }
@@ -399,7 +403,7 @@ impl<D: Disk> Filesystem<D> {
     /// expects there (`dx_root_limit`, `dx_node_limit`: the rest of the
     /// block, less the checksum's tail), or it has no entries, or too
     /// many.
-    fn index_level(&self, block: Vec<u8>, start: usize, hash: u32) -> Option<Level> {
+    pub(crate) fn index_level(&self, block: Vec<u8>, start: usize, hash: u32) -> Option<Level> {
         if start + 4 > block.len() {
             return None;
         }

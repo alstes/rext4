@@ -55,8 +55,8 @@ filled by Linux, read by rext4; and what rext4 writes, checked by
    2. ✅ Allocating blocks and inodes: bitmaps, groups, free counts
       (2026-12-03).
    3. ✅ Files' data: written, grown, cut, through extents (2026-12-03).
-   4. New files, folders and symbolic links: entries added, linear and
-      hashed folders.
+   4. ✅ New files, folders and symbolic links: entries added, linear and
+      hashed folders (2026-12-03).
    5. Removing them.
    6. Renaming.
 6. The journal: replaying it, then writing through it.

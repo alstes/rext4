@@ -400,8 +400,7 @@ fn made_without_extents() {
     assert!(filesystem.find(&root, b"folder2").unwrap().is_none());
 }
 
-/// Names that can't be, a name already there, a file as a folder, and a
-/// hashed folder, not yet.
+/// Names that can't be, a name already there, and a file as a folder.
 #[test]
 fn not_made() {
     let mut image = common::image("plain");
@@ -426,12 +425,87 @@ fn not_made() {
             .err(),
         Some(Error::NotDirectory)
     );
-    let mut big = filesystem.resolve(b"/big", true).unwrap();
-    assert!(matches!(
-        filesystem.create_file(&mut big, b"x", 0o644, (0, 0)),
-        Err(Error::NotWritable(_))
-    ));
     // Nothing left over from any of them.
     filesystem.close().unwrap();
     checked("not-made", image, &[]);
+}
+
+/// Names added to a hashed folder, through its index, until it splits:
+/// `count` of them, each found again by rext4 through the index, and
+/// listed by Linux; `fsck.ext4`, which checks every hash's place, finds
+/// nothing wrong. How many index levels below the root, after.
+fn hashed(name: &str, image: Vec<u8>, folder: &str, count: usize) -> u8 {
+    let mut image = image;
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut directory = filesystem.resolve(folder.as_bytes(), true).unwrap();
+    assert_ne!(
+        directory.flags() & rext4::inode::flags::INDEX,
+        0,
+        "{name}: not hashed"
+    );
+    let names: Vec<String> = (0..count)
+        .map(|n| format!("added-by-rext4-number-{n:05}"))
+        .collect();
+    for added in &names {
+        filesystem
+            .create_file(&mut directory, added.as_bytes(), 0o644, (0, 0))
+            .unwrap();
+    }
+    filesystem.close().unwrap();
+    let image = checked(name, image, &[]);
+    let filesystem = Filesystem::open(&image[..]).unwrap();
+    let directory = filesystem.resolve(folder.as_bytes(), true).unwrap();
+    let listing = common::debugfs(name, &image, &format!("ls {folder}"));
+    let listing = String::from_utf8_lossy(&listing);
+    for added in &names {
+        assert!(
+            filesystem
+                .find(&directory, added.as_bytes())
+                .unwrap()
+                .is_some(),
+            "{name}: {added}"
+        );
+        assert!(
+            listing.contains(added.as_str()),
+            "{name}: {added}, by debugfs"
+        );
+    }
+    let mut levels = [0];
+    filesystem.read_at(&directory, 0x1e, &mut levels).unwrap();
+    levels[0]
+}
+
+/// The image's big folder, two levels: 3,000 names more, so its blocks
+/// split, and its index's blocks below the root.
+#[test]
+fn hashed_folder_grown() {
+    assert_eq!(
+        hashed("hashed-grown", common::image("plain"), "/big", 3000),
+        1
+    );
+}
+
+/// A folder Linux's `e2fsck -D` hashed, one level, its root's index full
+/// before long, so the index gets a level more.
+#[test]
+fn hashed_folder_deeper() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut root = filesystem.resolve(b"/", true).unwrap();
+    let mut few = filesystem
+        .create_directory(&mut root, b"few", 0o755, (0, 0))
+        .unwrap();
+    for n in 0..100 {
+        filesystem
+            .create_file(&mut few, format!("first-{n:03}").as_bytes(), 0o644, (0, 0))
+            .unwrap();
+    }
+    filesystem.close().unwrap();
+    let image = common::changed_by("hashed-deeper-made", &image, &["e2fsck", "-fyD"]);
+    let opened = Filesystem::open(&image[..]).unwrap();
+    let mut levels = [9];
+    let few = opened.resolve(b"/few", true).unwrap();
+    opened.read_at(&few, 0x1e, &mut levels).unwrap();
+    assert_eq!(levels, [0], "e2fsck -D's index");
+    assert_eq!(hashed("hashed-deeper", image, "/few", 4000), 1);
 }

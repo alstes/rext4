@@ -41,6 +41,7 @@ mod file;
 mod filesystem;
 pub mod group;
 pub mod hash;
+mod hashed;
 pub mod inode;
 mod path;
 pub mod superblock;

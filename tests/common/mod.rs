@@ -123,3 +123,10 @@ pub fn debugfs_changed(name: &str, image: &[u8], request: &str) -> Vec<u8> {
     assert!(fine, "debugfs -w {request} of {name}: {said}");
     std::fs::read(format!("{}/{name}.img", folder())).unwrap()
 }
+
+/// `image`, as e2fsprogs' `command` leaves it, whatever it says: as
+/// `e2fsck -fyD` optimises its folders, hashing those bigger than a block.
+pub fn changed_by(name: &str, image: &[u8], command: &[&str]) -> Vec<u8> {
+    run(name, image, command);
+    std::fs::read(format!("{}/{name}.img", folder())).unwrap()
+}
