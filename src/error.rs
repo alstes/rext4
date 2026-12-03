@@ -27,6 +27,8 @@ pub enum Error<E> {
     Loop,
     /// A change, to a filesystem opened only to read: `EROFS`.
     ReadOnly,
+    /// No free blocks, or inodes, left: `ENOSPC`.
+    NoSpace,
 }
 
 impl<E: fmt::Display> fmt::Display for Error<E> {
@@ -41,6 +43,7 @@ impl<E: fmt::Display> fmt::Display for Error<E> {
             Error::NotDirectory => f.write_str("not a folder"),
             Error::Loop => f.write_str("too many symbolic links"),
             Error::ReadOnly => f.write_str("opened only to read"),
+            Error::NoSpace => f.write_str("no space left"),
         }
     }
 }

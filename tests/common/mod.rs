@@ -4,6 +4,10 @@
 #![allow(dead_code)]
 
 use std::io::Read;
+// What std's prelude has, for the crate's own tests too, which are
+// `no_std`'s (src/lib.rs).
+#[allow(unused_imports)]
+use std::{format, string::String, string::ToString, vec::Vec};
 
 const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/images");
 
@@ -63,7 +67,11 @@ pub fn e2fsprogs(name: &str, image: &[u8], command: &[&str]) -> (bool, String) {
             assert!(built.success(), "building {E2FSPROGS}");
         }
     });
-    let folder = env!("CARGO_TARGET_TMPDIR");
+    // Cargo's folder for tests' files; for the crate's own tests,
+    // which Cargo gives none, one beside it.
+    let folder = option_env!("CARGO_TARGET_TMPDIR")
+        .unwrap_or(concat!(env!("CARGO_MANIFEST_DIR"), "/target/tmp"));
+    std::fs::create_dir_all(folder).unwrap();
     std::fs::write(format!("{folder}/{name}.img"), image).unwrap();
     let output = std::process::Command::new("podman")
         .args(["run", "--rm", "-v", &format!("{folder}:/images"), E2FSPROGS])

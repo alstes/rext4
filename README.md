@@ -52,7 +52,8 @@ filled by Linux, read by rext4; and what rext4 writes, checked by
    `fsck.ext4`:
    1. ✅ Opening to write: the superblock as Linux's mount writes it
       (2026-12-03).
-   2. Allocating blocks and inodes: bitmaps, groups, free counts.
+   2. ✅ Allocating blocks and inodes: bitmaps, groups, free counts
+      (2026-12-03).
    3. Files' data: written, grown, cut, through extents.
    4. New files, folders and symbolic links: entries added, linear and
       hashed folders.

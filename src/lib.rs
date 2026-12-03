@@ -22,6 +22,13 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+// Not used yet: files are written next (README, step 5.3).
+#[allow(dead_code)]
+mod allocate;
+/// The integration tests' helpers, for the crate's own tests too.
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod common;
 mod crc16;
 mod crc32c;
 mod directory;

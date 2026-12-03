@@ -135,6 +135,17 @@ impl Group {
         }
     }
 
+    /// Its block bitmap's checksum, as kept: the low 16 bits at 0x18,
+    /// the high at 0x38 if wide.
+    pub fn block_bitmap_checksum(&self) -> u32 {
+        self.u32_split(0x18, 0x38)
+    }
+
+    /// Its inode bitmap's checksum, as kept: at 0x1a, and 0x3a if wide.
+    pub fn inode_bitmap_checksum(&self) -> u32 {
+        self.u32_split(0x1a, 0x3a)
+    }
+
     fn u16_at(&self, at: usize) -> u16 {
         u16::from_le_bytes([self.raw[at], self.raw[at + 1]])
     }
@@ -153,5 +164,88 @@ impl Group {
     fn u32_split(&self, low: usize, high: usize) -> u32 {
         let high = if self.wide { self.u16_at(high) } else { 0 };
         u32::from(high) << 16 | u32::from(self.u16_at(low))
+    }
+}
+
+/// A descriptor's bytes, being changed: its counts, flags and bitmaps'
+/// checksums, then sealed, its own checksum worked out again.
+pub(crate) struct Changing<'a> {
+    bytes: &'a mut [u8],
+}
+
+impl<'a> Changing<'a> {
+    pub(crate) fn new(bytes: &'a mut [u8]) -> Self {
+        Changing { bytes }
+    }
+
+    fn wide(&self) -> bool {
+        self.bytes.len() >= READ
+    }
+
+    pub(crate) fn set_free_blocks(&mut self, count: u32) {
+        self.set_u32_split(0x0c, 0x2c, count);
+    }
+
+    pub(crate) fn set_free_inodes(&mut self, count: u32) {
+        self.set_u32_split(0x0e, 0x2e, count);
+    }
+
+    pub(crate) fn set_directories(&mut self, count: u32) {
+        self.set_u32_split(0x10, 0x30, count);
+    }
+
+    pub(crate) fn set_flags(&mut self, flags: u16) {
+        self.set_u16(0x12, flags);
+    }
+
+    pub(crate) fn set_unused_inodes(&mut self, count: u32) {
+        self.set_u32_split(0x1c, 0x32, count);
+    }
+
+    /// A bitmap's checksum, with `metadata_csum`: CRC32C, from the
+    /// filesystem's seed, over as many of its bytes as the group has
+    /// blocks, or inodes, of 8; its low 16 bits at `low`, the high at
+    /// `high` if wide, as Linux's `ext4_block_bitmap_csum_set`.
+    fn set_bitmap_checksum(
+        &mut self,
+        low: usize,
+        high: usize,
+        superblock: &Superblock,
+        bitmap: &[u8],
+    ) {
+        let checksum = crc32c(superblock.checksum_seed(), bitmap);
+        self.set_u16(low, checksum as u16);
+        if self.wide() {
+            self.set_u16(high, (checksum >> 16) as u16);
+        }
+    }
+
+    pub(crate) fn set_block_bitmap_checksum(&mut self, superblock: &Superblock, bitmap: &[u8]) {
+        let bytes = superblock.blocks_per_group() as usize / 8;
+        self.set_bitmap_checksum(0x18, 0x38, superblock, &bitmap[..bytes]);
+    }
+
+    pub(crate) fn set_inode_bitmap_checksum(&mut self, superblock: &Superblock, bitmap: &[u8]) {
+        let bytes = superblock.inodes_per_group() as usize / 8;
+        self.set_bitmap_checksum(0x1a, 0x3a, superblock, &bitmap[..bytes]);
+    }
+
+    /// Its own checksum, worked out again, if the filesystem has them.
+    pub(crate) fn seal(&mut self, superblock: &Superblock, number: u32) {
+        if let Some(checksum) = Group::checksum_of(superblock, number, self.bytes) {
+            self.set_u16(CHECKSUM, checksum);
+        }
+    }
+
+    fn set_u16(&mut self, at: usize, value: u16) {
+        self.bytes[at..at + 2].copy_from_slice(&value.to_le_bytes());
+    }
+
+    /// A count: its low 16 bits at `low`, its high at `high` if wide.
+    fn set_u32_split(&mut self, low: usize, high: usize, value: u32) {
+        self.set_u16(low, value as u16);
+        if self.wide() {
+            self.set_u16(high, (value >> 16) as u16);
+        }
     }
 }

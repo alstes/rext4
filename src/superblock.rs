@@ -434,6 +434,75 @@ impl Superblock {
         self.raw[at..at + 4].copy_from_slice(&value.to_le_bytes());
     }
 
+    /// Group `group`'s first block.
+    pub fn group_start(&self, group: u32) -> u64 {
+        u64::from(self.first_data_block()) + u64::from(group) * u64::from(self.blocks_per_group())
+    }
+
+    /// How many blocks group `group` has: the last may have fewer.
+    pub fn group_blocks(&self, group: u32) -> u32 {
+        (self.blocks() - self.group_start(group)).min(u64::from(self.blocks_per_group())) as u32
+    }
+
+    /// Whether group `group` has a copy of the superblock, and so of the
+    /// descriptors, as Linux's `ext4_bg_has_super`: group 0 always; with
+    /// `sparse_super2`, the two groups it names, at 0x24c; with
+    /// `sparse_super`, group 1 and the powers of 3, 5 and 7; else all.
+    pub fn has_backup(&self, group: u32) -> bool {
+        let compat = self.features().compat;
+        if group == 0 {
+            return true;
+        }
+        if compat & compat::SPARSE_SUPER2 != 0 {
+            return group == self.u32_at(0x24c) || group == self.u32_at(0x250);
+        }
+        if group == 1 || self.features().ro_compat & ro_compat::SPARSE_SUPER == 0 {
+            return true;
+        }
+        let power_of = |base: u32| {
+            let mut n = base;
+            while n < group {
+                n = n.saturating_mul(base);
+            }
+            n == group
+        };
+        group % 2 == 1 && (power_of(3) || power_of(5) || power_of(7))
+    }
+
+    /// How many blocks the descriptors take: Linux's `s_gdb_count`.
+    pub fn descriptor_blocks(&self) -> u32 {
+        (self.groups() * self.descriptor_size()).div_ceil(self.block_size())
+    }
+
+    /// How many blocks after the descriptors are kept for them to grow,
+    /// as the filesystem does: `s_reserved_gdt_blocks`, at 0xce.
+    pub fn reserved_descriptor_blocks(&self) -> u32 {
+        u32::from(self.u16_at(0xce))
+    }
+
+    /// How many blocks at a group's start are the filesystem's own, as
+    /// Linux's `ext4_num_base_meta_blocks`, without `meta_bg`, which
+    /// rext4 doesn't write: a copy of the superblock and the descriptors,
+    /// and those kept for them to grow, if it has a copy.
+    pub fn group_base_blocks(&self, group: u32) -> u32 {
+        if self.has_backup(group) {
+            1 + self.descriptor_blocks() + self.reserved_descriptor_blocks()
+        } else {
+            0
+        }
+    }
+
+    pub(crate) fn set_free_blocks(&mut self, count: u64) {
+        self.set_u32(0x0c, count as u32);
+        if self.features().incompat & incompat::BIT64 != 0 {
+            self.set_u32(0x158, (count >> 32) as u32);
+        }
+    }
+
+    pub(crate) fn set_free_inodes(&mut self, count: u32) {
+        self.set_u32(0x10, count);
+    }
+
     /// The superblock's own checksum, as it should be: CRC32C of all
     /// before the checksum, at 0x3fc.
     fn checksum(&self) -> u32 {

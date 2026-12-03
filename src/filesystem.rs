@@ -21,13 +21,13 @@ pub struct Filesystem<D> {
     pub(crate) disk: D,
     pub(crate) superblock: Superblock,
     /// The groups' descriptors, as read: `s_desc_size` bytes each.
-    descriptors: Vec<u8>,
+    pub(crate) descriptors: Vec<u8>,
     /// If it's opened to write: how.
-    writing: Option<Writing>,
+    pub(crate) writing: Option<Writing>,
 }
 
 /// A filesystem opened to write.
-struct Writing {
+pub(crate) struct Writing {
     /// The superblock's state when it was opened, for when it's closed.
     state: u16,
     clock: Clock,
