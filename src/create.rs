@@ -72,7 +72,9 @@ impl<D: Writable> Filesystem<D> {
         permissions: u16,
         owner: (u32, u32),
     ) -> Result<Inode, Error<D::Error>> {
-        self.transaction(|filesystem| filesystem.create_file_now(parent, name, permissions, owner))
+        self.transaction_taking(|filesystem| {
+            filesystem.create_file_now(parent, name, permissions, owner)
+        })
     }
 
     /// What `create_file` does, the change not yet committed.
@@ -103,7 +105,7 @@ impl<D: Writable> Filesystem<D> {
         permissions: u16,
         owner: (u32, u32),
     ) -> Result<Inode, Error<D::Error>> {
-        self.transaction(|filesystem| {
+        self.transaction_taking(|filesystem| {
             filesystem.create_directory_now(parent, name, permissions, owner)
         })
     }
@@ -150,7 +152,9 @@ impl<D: Writable> Filesystem<D> {
         target: &[u8],
         owner: (u32, u32),
     ) -> Result<Inode, Error<D::Error>> {
-        self.transaction(|filesystem| filesystem.create_symlink_now(parent, name, target, owner))
+        self.transaction_taking(|filesystem| {
+            filesystem.create_symlink_now(parent, name, target, owner)
+        })
     }
 
     /// What `create_symlink` does, the change not yet committed.

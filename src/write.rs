@@ -291,7 +291,7 @@ impl<D: Writable> Filesystem<D> {
         offset: u64,
         data: &[u8],
     ) -> Result<usize, Error<D::Error>> {
-        self.transaction(|filesystem| filesystem.write_at_now(inode, offset, data))
+        self.transaction_taking(|filesystem| filesystem.write_at_now(inode, offset, data))
     }
 
     /// What `write_at` does, the change not yet committed.

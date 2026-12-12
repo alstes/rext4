@@ -1,10 +1,27 @@
-//! Writing through the journal: each change rext4 makes, a transaction,
-//! as each of Linux's system calls is a handle in one of jbd2's.
+//! Writing through the journal: each change rext4 makes, a handle in a
+//! transaction, as each of Linux's system calls is a handle in one of
+//! jbd2's; many changes in one transaction, as Linux gathers them.
 //!
-//! While a change is made, the metadata blocks it changes are kept, as
+//! While changes are made, the metadata blocks they change are kept, as
 //! they are now, in memory (`Filesystem::pending`), and what's read sees
 //! them; a file's data goes straight to its place, as in Linux's ordered
-//! mode, its default. Then the transaction commits, as jbd2's
+//! mode, its default. A block changed by many changes, a bitmap, a
+//! folder's, a part of the inode table, is written once for them all.
+//!
+//! The transaction commits, as Linux's does, once it's 5 seconds old
+//! (ext4's `commit=` mount option, 5 by default), checked after each
+//! change, or at `commit_if_due`, which the caller may call on a timer,
+//! as rext4 has none; once it has a quarter of the journal's blocks, as
+//! jbd2's `j_max_transaction_buffers`; at `sync`, as for Linux's `fsync`
+//! and `sync`; and at `close`. A power cut before then loses the changes
+//! since the last commit, all of them, as on Linux, never some of one.
+//!
+//! Blocks given back in the transaction aren't taken again until it's
+//! committed, as Linux's ext4 keeps them (`ext4_mb_free_metadata`): a
+//! file's data written to one, if the power went first, would be on a
+//! block the removal never made free.
+//!
+//! It commits as jbd2's
 //! `jbd2_journal_commit_transaction`: the superblock joins it, with the
 //! counts; the data is made sure of; the blocks go into the journal's
 //! log, after descriptor blocks saying where each belongs, and the
@@ -12,9 +29,9 @@
 //! once all that's on the disk; then the blocks are written in place
 //! (checkpointed), and the journal is empty again.
 //!
-//! Linux leaves transactions in the journal a while, many together, and
-//! checkpoints later; rext4 checkpoints each at once, which is slower,
-//! but simpler, and as safe: a power cut before the commit block is on
+//! Linux leaves transactions in the journal a while, and checkpoints
+//! later; rext4 checkpoints each at once, which is slower, but simpler,
+//! and as safe: a power cut before the commit block is on
 //! the disk leaves the change undone, after it, replayed whole.
 
 use alloc::vec;
@@ -29,23 +46,82 @@ const ESCAPED: u32 = 0x1;
 const SAME_UUID: u32 = 0x2;
 const LAST_TAG: u32 = 0x8;
 
+/// How old a transaction may get, in seconds, before it's committed: as
+/// ext4's `commit=` mount option, 5 by default (`JBD2_DEFAULT_MAX_COMMIT_AGE`).
+pub const COMMIT_INTERVAL: i64 = 5;
+
 impl<D: Writable> Filesystem<D> {
-    /// Make a change, `change`, as a transaction: what it changed
-    /// committed through the journal, if there is one, even if it
-    /// failed partway, as Linux commits a handle whatever happened in it.
+    /// Make a change, `change`, in the transaction under way, even if it
+    /// failed partway, as Linux keeps a handle's changes whatever
+    /// happened in it; then committed if it's due: old enough, or big
+    /// enough.
     pub(crate) fn transaction<T>(
         &mut self,
         change: impl FnOnce(&mut Self) -> Result<T, Error<D::Error>>,
     ) -> Result<T, Error<D::Error>> {
         let result = change(self);
-        let committed = if self.pending.is_empty() {
-            Ok(())
-        } else {
-            self.commit_transaction()
-        };
+        let committed = self.commit_if_due();
         let value = result?;
         committed?;
         Ok(value)
+    }
+
+    /// As `transaction`, for a change that takes blocks, and undoes
+    /// itself if it fails, or can be made again: out of space while
+    /// blocks given back wait for their commit, the transaction
+    /// committed, and the change made again, as Linux's ext4 does for
+    /// creating and writing (`ext4_should_retry_alloc`).
+    pub(crate) fn transaction_taking<T>(
+        &mut self,
+        mut change: impl FnMut(&mut Self) -> Result<T, Error<D::Error>>,
+    ) -> Result<T, Error<D::Error>> {
+        let mut result = change(self);
+        if matches!(result, Err(Error::NoSpace)) && !self.freed.is_empty() {
+            self.commit_transaction()?;
+            result = change(self);
+        }
+        let committed = self.commit_if_due();
+        let value = result?;
+        committed?;
+        Ok(value)
+    }
+
+    /// Commit the transaction under way if it's due: `COMMIT_INTERVAL`
+    /// seconds since its first change, or a quarter of the journal's
+    /// blocks changed. For a caller's timer, so that changes don't wait
+    /// for the next to be committed.
+    pub fn commit_if_due(&mut self) -> Result<(), Error<D::Error>> {
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        let now = self.now()?.seconds;
+        let started = *self.started.get_or_insert(now);
+        let most = self
+            .writing
+            .as_ref()
+            .and_then(|writing| writing.journal.as_ref())
+            .map_or(0, |journal| {
+                (journal.blocks() - journal.first()) as usize / 4
+            });
+        if now - started >= COMMIT_INTERVAL || now < started || self.pending.len() >= most {
+            self.commit_transaction()?;
+        }
+        Ok(())
+    }
+
+    /// Commit the transaction under way, whatever its age, as Linux's
+    /// `fsync` and `sync`: every change made so far on the disk, safe
+    /// from a power cut.
+    pub fn sync(&mut self) -> Result<(), Error<D::Error>> {
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        self.commit_transaction()
+    }
+
+    /// Whether there are changes not yet committed.
+    pub fn uncommitted(&self) -> bool {
+        !self.pending.is_empty()
     }
 
     /// Commit the transaction under way, and checkpoint it.
@@ -56,6 +132,8 @@ impl<D: Writable> Filesystem<D> {
             .and_then(|writing| writing.journal.clone())
         else {
             self.pending.clear();
+            self.freed.clear();
+            self.started = None;
             return Ok(());
         };
         // The superblock too, as it is now, its counts right.
@@ -65,6 +143,7 @@ impl<D: Writable> Filesystem<D> {
         let bytes = *self.superblock.bytes();
         self.write(crate::superblock::OFFSET, &bytes)?;
         let blocks: Vec<(u64, Vec<u8>)> = core::mem::take(&mut self.pending).into_iter().collect();
+        self.started = None;
 
         let block_size = self.superblock.block_size() as usize;
         let sequence = journal.sequence();
@@ -180,6 +259,8 @@ impl<D: Writable> Filesystem<D> {
         if let Some(writing) = &mut self.writing {
             writing.journal = Some(empty);
         }
+        // What it gave back free to take again.
+        self.freed.clear();
         Ok(())
     }
 

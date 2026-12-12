@@ -71,6 +71,10 @@ filled by Linux, read by rext4; and what rext4 writes, checked by
    4. ✅ Files removed while open, kept until closed, as orphans, in the
       orphan file or the old list, as Linux keeps them; after a power cut,
       given back on opening, as Linux's mount does (2026-12-03).
+   5. ✅ Many changes in one transaction, as Linux gathers them: committed
+      once 5 seconds old, or a quarter of the journal full, or at `sync`
+      and `close`; blocks given back not taken again until committed
+      (2026-12-12).
 
 ## Testing
 

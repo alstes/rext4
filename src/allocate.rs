@@ -234,12 +234,23 @@ impl<D: Writable> Filesystem<D> {
             };
             let mut bitmap = self.block_bitmap(&group)?;
             let end = self.superblock.group_blocks(number);
-            let Some(start) = (from..end).find(|&bit| !is_set(&bitmap, bit)) else {
+            // Free, and not given back in the transaction under way.
+            let group_start = self.superblock.group_start(number);
+            let free = |bit: u32| {
+                let block = group_start + u64::from(bit);
+                !is_set(&bitmap, bit)
+                    && !self
+                        .freed
+                        .range(..=block)
+                        .next_back()
+                        .is_some_and(|(&first, &count)| block < first + count)
+            };
+            let Some(start) = (from..end).find(|&bit| free(bit)) else {
                 continue;
             };
             let length = (start..end)
                 .take(most as usize)
-                .take_while(|&bit| !is_set(&bitmap, bit))
+                .take_while(|&bit| free(bit))
                 .count() as u32;
             for bit in start..start + length {
                 set(&mut bitmap, bit, true);
@@ -275,6 +286,10 @@ impl<D: Writable> Filesystem<D> {
             }
             self.write_block_bitmap(number, &bitmap, (end - block) as i64)?;
             block = end;
+        }
+        // Not to be taken again until the transaction's committed.
+        if self.writing.as_ref().is_some_and(|w| w.journal.is_some()) {
+            self.freed.insert(start, count);
         }
         Ok(())
     }

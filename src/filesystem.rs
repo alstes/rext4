@@ -25,8 +25,18 @@ pub struct Filesystem<D> {
     /// If it's opened to write: how.
     pub(crate) writing: Option<Writing>,
     /// The blocks the transaction under way has changed, as they are
-    /// now, by their numbers: not yet on the disk.
+    /// now, by their numbers: not yet on the disk. Many changes go into
+    /// one transaction (see `transaction.rs`).
     pub(crate) pending: alloc::collections::BTreeMap<u64, Vec<u8>>,
+    /// The blocks the transaction under way has given back, each run's
+    /// first and how many: not taken again until it's committed, as
+    /// Linux's ext4 keeps them, since a file's data, written straight to
+    /// its place, mustn't land on a block that, if the power goes first,
+    /// is still another file's.
+    pub(crate) freed: alloc::collections::BTreeMap<u64, u64>,
+    /// When the transaction under way had its first change, in seconds:
+    /// it's committed once it's `COMMIT_INTERVAL` old.
+    pub(crate) started: Option<i64>,
     /// The inodes someone has open, and how many times (`hold`).
     pub(crate) held: alloc::collections::BTreeMap<u32, u32>,
     /// The inodes held when their last name went, kept until released:
@@ -65,6 +75,8 @@ impl<D: Disk> Filesystem<D> {
             descriptors,
             writing: None,
             pending: alloc::collections::BTreeMap::new(),
+            freed: alloc::collections::BTreeMap::new(),
+            started: None,
             held: alloc::collections::BTreeMap::new(),
             orphans: alloc::collections::BTreeMap::new(),
         };
@@ -236,15 +248,18 @@ impl<D: Disk> Filesystem<D> {
         }
         let block_size = u64::from(self.superblock.block_size());
         let end = offset + buffer.len() as u64;
-        for block in offset / block_size..end.div_ceil(block_size) {
-            if let Some(changed) = self.pending.get(&block) {
-                let start = (block * block_size).max(offset);
-                let stop = ((block + 1) * block_size).min(end);
-                buffer[(start - offset) as usize..(stop - offset) as usize].copy_from_slice(
-                    &changed[(start - block * block_size) as usize
-                        ..(stop - block * block_size) as usize],
-                );
-            }
+        // Only the changed blocks among them, found at once: there may be
+        // many changed, from many changes.
+        for (&block, changed) in self
+            .pending
+            .range(offset / block_size..end.div_ceil(block_size))
+        {
+            let start = (block * block_size).max(offset);
+            let stop = ((block + 1) * block_size).min(end);
+            buffer[(start - offset) as usize..(stop - offset) as usize].copy_from_slice(
+                &changed
+                    [(start - block * block_size) as usize..(stop - block * block_size) as usize],
+            );
         }
         Ok(())
     }
@@ -293,12 +308,14 @@ impl<D: Writable> Filesystem<D> {
         Ok(filesystem)
     }
 
-    /// Close it: if it was opened to write, marked on the disk as
-    /// unmounted, clean if it was when opened, as Linux's unmount, and
-    /// everything written made sure of. Its disk back.
+    /// Close it: if it was opened to write, the transaction under way
+    /// committed, then marked on the disk as unmounted, clean if it was
+    /// when opened, as Linux's unmount, and everything written made sure
+    /// of. Its disk back.
     pub fn close(mut self) -> Result<D, Error<D::Error>> {
         if self.writing.is_some() {
             self.give_back_all()?;
+            self.sync()?;
         }
         if let Some(writing) = &self.writing {
             self.superblock.unmount(writing.state);

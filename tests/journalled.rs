@@ -2,9 +2,13 @@
 //! ext4 today: what's written, checked by Linux's e2fsprogs; and power
 //! cut at every moment of a series of changes, the journal replayed by
 //! rext4 and by Linux, the filesystem whole each time, each change made
-//! all or not at all.
+//! all or not at all; many changes in one transaction, as Linux gathers
+//! them, committed when they're due or asked to be.
 
 mod common;
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 use rext4::{Clock, Disk, Filesystem, Timestamp, Writable};
 
@@ -128,6 +132,8 @@ fn changes(disk: &mut Cut) -> Result<(), rext4::Error<PowerCut>> {
     let mut new = filesystem.create_file(&mut folder, b"new.txt", 0o644, (0, 0))?;
     filesystem.write_at(&mut new, 0, &[b'n'; 3000])?;
     filesystem.rename(&mut root, b"hello.txt", &mut folder, b"hello.txt")?;
+    // Those committed together; the rest in another transaction.
+    filesystem.sync()?;
     filesystem.remove_file(&mut root, b"numbers.txt")?;
     filesystem.create_directory(&mut root, b"made", 0o755, (0, 0))?;
     filesystem.close()?;
@@ -188,4 +194,152 @@ fn power_cut() {
             );
         }
     }
+}
+
+/// A clock that moves only when told: `seconds` after `NOW`.
+fn moving_clock(seconds: &Arc<AtomicI64>) -> Clock {
+    let seconds = seconds.clone();
+    Box::new(move || Timestamp {
+        seconds: NOW + seconds.load(Ordering::Relaxed),
+        nanoseconds: 0,
+    })
+}
+
+/// What's on the disk itself, committed, not what rext4 has in memory:
+/// whether `path` is there.
+fn on_disk(image: &[u8], path: &[u8]) -> bool {
+    let mut copy = image.to_vec();
+    Filesystem::recover(&mut copy[..]).unwrap();
+    let filesystem = Filesystem::open(&copy[..]).unwrap();
+    filesystem.resolve(path, true).is_ok()
+}
+
+/// Many changes in one transaction: a block changed by each, the bitmap,
+/// the folder's, the inode table's, written once for all. A hundred
+/// files made: far fewer writes than with each change committed alone.
+#[test]
+fn gathered() {
+    let writes = |each: bool| {
+        let mut disk = Cut {
+            image: common::image("files"),
+            left: None,
+            writes: 0,
+        };
+        let mut filesystem = Filesystem::open_to_write(&mut disk, clock()).unwrap();
+        let mut folder = filesystem.resolve(b"/folder", true).unwrap();
+        for n in 0..100 {
+            let mut file = filesystem
+                .create_file(&mut folder, format!("{n}").as_bytes(), 0o644, (0, 0))
+                .unwrap();
+            filesystem.write_at(&mut file, 0, b"x\n").unwrap();
+            if each {
+                filesystem.sync().unwrap();
+            }
+        }
+        filesystem.close().unwrap();
+        common::fsck(&format!("gathered-{each}"), &disk.image);
+        disk.writes
+    };
+    let (gathered, alone) = (writes(false), writes(true));
+    assert!(
+        gathered * 10 < alone,
+        "{gathered} writes gathered, {alone} alone"
+    );
+}
+
+/// Committed once 5 seconds old, as Linux's ext4: the change before then
+/// only in memory, on the disk after the next change, or `commit_if_due`.
+#[test]
+fn committed_when_due() {
+    let seconds = Arc::new(AtomicI64::new(0));
+    let mut image = common::image("files");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], moving_clock(&seconds)).unwrap();
+    let mut root = filesystem.resolve(b"/", true).unwrap();
+    filesystem
+        .create_file(&mut root, b"first", 0o644, (0, 0))
+        .unwrap();
+    assert!(filesystem.uncommitted());
+    assert!(
+        filesystem.resolve(b"/first", true).is_ok(),
+        "seen while open"
+    );
+    assert!(!on_disk(filesystem.disk(), b"/first"));
+    seconds.store(4, Ordering::Relaxed);
+    filesystem.commit_if_due().unwrap();
+    assert!(!on_disk(filesystem.disk(), b"/first"), "at 4 seconds");
+    seconds.store(5, Ordering::Relaxed);
+    filesystem
+        .create_file(&mut root, b"second", 0o644, (0, 0))
+        .unwrap();
+    assert!(!filesystem.uncommitted());
+    assert!(on_disk(filesystem.disk(), b"/first"), "at 5 seconds");
+    assert!(on_disk(filesystem.disk(), b"/second"));
+    filesystem
+        .create_file(&mut root, b"third", 0o644, (0, 0))
+        .unwrap();
+    seconds.store(10, Ordering::Relaxed);
+    filesystem.commit_if_due().unwrap();
+    assert!(on_disk(filesystem.disk(), b"/third"), "on a timer");
+    filesystem.close().unwrap();
+    common::fsck("committed-when-due", &image);
+}
+
+/// Blocks given back aren't taken again before the transaction that gave
+/// them back is committed: a new file's data, written straight to its
+/// place, doesn't land on the removed file's, which, if the power goes
+/// first, is still there. On a full disk, where they're the only free
+/// ones: the removal committed first, then the write, as Linux's.
+#[test]
+fn given_back_kept() {
+    let mut image = common::image("files");
+    let numbers = {
+        let filesystem = Filesystem::open(&image[..]).unwrap();
+        let inode = filesystem.resolve(b"/numbers.txt", true).unwrap();
+        filesystem.read_file(&inode).unwrap()
+    };
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut root = filesystem.resolve(b"/", true).unwrap();
+    // The disk filled, and that committed.
+    let mut filler = filesystem
+        .create_file(&mut root, b"filler", 0o644, (0, 0))
+        .unwrap();
+    // A block at a time: a write cut short by the space running out
+    // keeps the blocks it took, unused.
+    let block = vec![b'f'; filesystem.superblock().block_size() as usize];
+    let mut at = 0;
+    while filesystem.write_at(&mut filler, at, &block).is_ok() {
+        at += block.len() as u64;
+    }
+    filesystem.sync().unwrap();
+    let mut empty = filesystem
+        .create_file(&mut root, b"one-more", 0o644, (0, 0))
+        .unwrap();
+    assert_eq!(
+        filesystem.write_at(&mut empty, 0, &[b'e'; 4096]).err(),
+        Some(rext4::Error::NoSpace),
+        "full"
+    );
+    filesystem.remove_file(&mut root, b"numbers.txt").unwrap();
+    let mut file = filesystem
+        .create_file(&mut root, b"new", 0o644, (0, 0))
+        .unwrap();
+    assert!(filesystem.uncommitted());
+    filesystem.write_at(&mut file, 0, b"new").unwrap();
+    // The power cut: nothing more written.
+    drop(filesystem);
+    Filesystem::recover(&mut image[..]).unwrap();
+    common::fsck("given-back-kept", &image);
+    let filesystem = Filesystem::open(&image[..]).unwrap();
+    if let Ok(inode) = filesystem.resolve(b"/numbers.txt", true) {
+        assert!(
+            filesystem.read_file(&inode).unwrap() == numbers,
+            "numbers.txt"
+        );
+    }
+    // Here, the removal committed to make room for the write, the new
+    // file with it; the write itself not yet.
+    assert!(filesystem.resolve(b"/numbers.txt", true).is_err());
+    let new = filesystem.resolve(b"/new", true).unwrap();
+    let data = filesystem.read_file(&new).unwrap();
+    assert!(data.is_empty() || data == b"new", "{data:?}");
 }
