@@ -303,8 +303,7 @@ fn given_back_kept() {
     let mut filler = filesystem
         .create_file(&mut root, b"filler", 0o644, (0, 0))
         .unwrap();
-    // A block at a time: a write cut short by the space running out
-    // keeps the blocks it took, unused.
+    // A block at a time, so the last write fails whole.
     let block = vec![b'f'; filesystem.superblock().block_size() as usize];
     let mut at = 0;
     while filesystem.write_at(&mut filler, at, &block).is_ok() {
@@ -342,4 +341,43 @@ fn given_back_kept() {
     let new = filesystem.resolve(b"/new", true).unwrap();
     let data = filesystem.read_file(&new).unwrap();
     assert!(data.is_empty() || data == b"new", "{data:?}");
+}
+
+/// A write that runs out of space partway keeps what it wrote, and says
+/// how much, as Linux's `write` returns fewer bytes; the next, with none
+/// left, `NoSpace`. No block taken and left unused: `fsck.ext4` clean.
+#[test]
+fn space_running_out() {
+    let mut image = common::image("files");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut root = filesystem.resolve(b"/", true).unwrap();
+    let mut filler = filesystem
+        .create_file(&mut root, b"filler", 0o644, (0, 0))
+        .unwrap();
+    let chunk: Vec<u8> = (0..1 << 20).map(|i| (i % 251) as u8).collect();
+    let mut at = 0;
+    let mut short = false;
+    loop {
+        match filesystem.write_at(&mut filler, at, &chunk) {
+            Ok(written) => {
+                short |= written < chunk.len();
+                at += written as u64;
+            }
+            Err(rext4::Error::NoSpace) => break,
+            Err(error) => panic!("{error:?}"),
+        }
+    }
+    assert!(short, "a write cut short");
+    assert_eq!(filler.size(), at);
+    filesystem.close().unwrap();
+    common::fsck("space-running-out", &image);
+    let filesystem = Filesystem::open(&image[..]).unwrap();
+    let inode = filesystem.resolve(b"/filler", true).unwrap();
+    let data = filesystem.read_file(&inode).unwrap();
+    assert_eq!(data.len() as u64, at);
+    assert!(
+        data.chunks(1 << 20)
+            .all(|piece| piece == &chunk[..piece.len()]),
+        "what was written read back"
+    );
 }

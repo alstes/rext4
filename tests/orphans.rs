@@ -75,6 +75,8 @@ fn kept_and_given_back(name: &str, image: Vec<u8>, how: &str) {
     );
     // Not freed while held: the folder made, and none given back.
     assert_eq!(filesystem.superblock().free_inodes(), free - 1);
+    // The power cut, once those changes are committed.
+    filesystem.sync().unwrap();
     let cut = filesystem.disk().to_vec();
 
     filesystem.release(hello).unwrap();

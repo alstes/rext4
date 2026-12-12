@@ -284,7 +284,8 @@ impl<D: Writable> Filesystem<D> {
     /// Write `data` into `inode`'s file at byte `offset`, as `pwrite`:
     /// over what's there, into holes, past its end, which grows it. Its
     /// times are now; `inode` is changed as it's written. How many bytes
-    /// were written: all.
+    /// were written: all, or, if the space ran out partway, those before
+    /// it, kept, as Linux's `write` returns fewer; `NoSpace` if none.
     pub fn write_at(
         &mut self,
         inode: &mut Inode,
@@ -314,6 +315,10 @@ impl<D: Writable> Filesystem<D> {
         let mut changed = false;
         let last = (end - 1) / block_size;
         let mut block = offset / block_size;
+        // The blocks taken by this write, to give back if its extents
+        // can't be kept; and what stopped it partway, if anything.
+        let mut taken: Vec<(u64, u32)> = Vec::new();
+        let mut stopped = None;
         while block <= last {
             // The extent with the block, or else the one before it.
             let at = extents.partition_point(|extent| u64::from(extent.first) <= block);
@@ -330,16 +335,31 @@ impl<D: Writable> Filesystem<D> {
                     || self.inode_goal(inode),
                     |index| extents[index].start + (block - u64::from(extents[index].first)),
                 );
-                let (start, length) = self.allocate_blocks(goal, wanted)?;
-                let extent = Extent {
-                    first: block as u32,
-                    start,
-                    length,
-                    unwritten: false,
+                let (start, length) = match self.allocate_blocks(goal, wanted) {
+                    Ok(taken) => taken,
+                    Err(error) => {
+                        stopped = Some(error);
+                        break;
+                    }
                 };
-                extents.insert(at, extent);
+                if let Err(error) =
+                    self.write_blocks(start, block, u64::from(length), offset, data, true)
+                {
+                    self.free_blocks(start, u64::from(length))?;
+                    stopped = Some(error);
+                    break;
+                }
+                extents.insert(
+                    at,
+                    Extent {
+                        first: block as u32,
+                        start,
+                        length,
+                        unwritten: false,
+                    },
+                );
+                taken.push((start, length));
                 changed = true;
-                self.write_blocks(start, block, u64::from(length), offset, data, true)?;
                 block += u64::from(length);
                 continue;
             };
@@ -377,14 +397,33 @@ impl<D: Writable> Filesystem<D> {
             self.write_blocks(start, block, count, offset, data, extent.unwritten)?;
             block += count;
         }
+        // Written up to where it stopped, if it did.
+        let written = match stopped {
+            Some(_) => (block * block_size).clamp(offset, end),
+            None => end,
+        };
+        if written == offset
+            && !changed
+            && let Some(error) = stopped
+        {
+            return Err(error);
+        }
         let tree = if changed {
-            self.store_extents(inode, &extents, &tree)?
+            match self.store_extents(inode, &extents, &tree) {
+                Ok(tree) => tree,
+                Err(error) => {
+                    for (start, length) in taken {
+                        self.free_blocks(start, u64::from(length))?;
+                    }
+                    return Err(error);
+                }
+            }
         } else {
             tree.len() as u64
         };
-        let size = inode.size().max(end);
+        let size = inode.size().max(written);
         self.finish(inode, &extents, tree, size)?;
-        Ok(data.len())
+        Ok((written - offset) as usize)
     }
 
     /// Write the part of `data`, which belongs at byte `offset` of the
