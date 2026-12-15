@@ -788,6 +788,51 @@ fn linked() {
     );
 }
 
+/// Times set, as `touch`: one before 2038, one after it, with nanoseconds,
+/// in the inode's extra bits; one left out, kept; the inode changed now;
+/// as Linux's `debugfs` reads them, the 32 bits and the extra ones.
+#[test]
+fn times_set() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut hello = filesystem.resolve(b"/hello.txt", true).unwrap();
+    let mut folder = filesystem.resolve(b"/folder", true).unwrap();
+    let folder_accessed = folder.accessed();
+    let accessed = Timestamp {
+        seconds: 1_000_000_000,
+        nanoseconds: 5,
+    };
+    let modified = Timestamp {
+        seconds: 5_000_000_000,
+        nanoseconds: 123_456_789,
+    };
+    filesystem
+        .set_times(&mut hello, Some(accessed), Some(modified))
+        .unwrap();
+    filesystem
+        .set_times(&mut folder, None, Some(accessed))
+        .unwrap();
+    filesystem.close().unwrap();
+    let image = checked("times", image, &[("/hello.txt", b"Hello, ext4!\n")]);
+    let filesystem = Filesystem::open(&image[..]).unwrap();
+    let hello = filesystem.resolve(b"/hello.txt", true).unwrap();
+    assert_eq!(
+        (hello.accessed(), hello.modified(), hello.changed().seconds),
+        (accessed, modified, NOW)
+    );
+    let folder = filesystem.resolve(b"/folder", true).unwrap();
+    assert_eq!(
+        (folder.accessed(), folder.modified()),
+        (folder_accessed, accessed)
+    );
+    let said = common::debugfs("times", &image, "stat /hello.txt");
+    let said = String::from_utf8_lossy(&said);
+    // 10⁹ seconds, 5 ns: 5 << 2 in the extra bits; 5·10⁹ seconds, past
+    // 32 bits, one epoch of 2³² in the extra bits' low two.
+    assert!(said.contains("atime: 0x3b9aca00:00000014"), "{said}");
+    assert!(said.contains("mtime: 0x2a05f200:1d6f3455"), "{said}");
+}
+
 /// Permissions changed, as `chmod`: the kind kept, the set-user bit too,
 /// as Linux's `debugfs` reads them.
 #[test]

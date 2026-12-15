@@ -14,7 +14,7 @@ use alloc::vec::Vec;
 
 use crate::crc32c::crc32c;
 use crate::file::{ENTRY, EXTENT_MAGIC, MOST_DEPTH, MOST_WRITTEN, u16_at, u32_at};
-use crate::inode::{Inode, Kind, flags};
+use crate::inode::{Inode, Kind, Timestamp, flags};
 use crate::{Error, Filesystem, Writable};
 
 /// An extent: `length` blocks of a file from its block `first`, on the
@@ -482,6 +482,22 @@ impl<D: Writable> Filesystem<D> {
             inode.set_permissions(permissions);
             let now = filesystem.now()?;
             inode.set_changed(now);
+            filesystem.write_inode(inode)
+        })
+    }
+
+    /// Set when `inode` was last read, `accessed`, and when its data last
+    /// changed, `modified`, each if given, as `utimensat`, `touch`'s: its
+    /// inode changed now, as Linux's `ext4_setattr`.
+    pub fn set_times(
+        &mut self,
+        inode: &mut Inode,
+        accessed: Option<Timestamp>,
+        modified: Option<Timestamp>,
+    ) -> Result<(), Error<D::Error>> {
+        self.transaction(|filesystem| {
+            let now = filesystem.now()?;
+            inode.set_times(accessed, modified, now);
             filesystem.write_inode(inode)
         })
     }

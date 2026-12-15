@@ -371,6 +371,24 @@ impl Inode {
         self.set_u16(0x76, 0);
     }
 
+    /// Its times set, as `utimensat`: when it was last read, `accessed`,
+    /// and when its data last changed, `modified`, each if given; its
+    /// inode changed at `now`.
+    pub(crate) fn set_times(
+        &mut self,
+        accessed: Option<Timestamp>,
+        modified: Option<Timestamp>,
+        now: Timestamp,
+    ) {
+        if let Some(accessed) = accessed {
+            self.set_time(0x08, 0x8c, accessed);
+        }
+        if let Some(modified) = modified {
+            self.set_time(0x10, 0x88, modified);
+        }
+        self.set_changed(now);
+    }
+
     /// Its inode changed at `now`.
     pub(crate) fn set_changed(&mut self, now: Timestamp) {
         self.set_time(0x0c, 0x84, now);
