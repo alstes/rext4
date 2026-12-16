@@ -917,3 +917,62 @@ fn permissions_changed() {
     assert_eq!(mode("/hello.txt"), "04750");
     assert_eq!(mode("/folder"), "0700");
 }
+
+/// A plain folder grown past its one block is made hashed, as Linux's
+/// `make_indexed_dir` makes it: its entries after `.` and `..` moved to
+/// a second block, the first the index's root, then split by hash. Its
+/// names then found, renamed and removed through the index; e2fsck finds
+/// it right, and debugfs reads its index, and lists what's left.
+#[test]
+fn folder_made_hashed() {
+    for name in ["1k", "plain"] {
+        let mut image = common::image(name);
+        let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+        let mut root = filesystem.resolve(b"/", true).unwrap();
+        let mut folder = filesystem
+            .create_directory(&mut root, b"many", 0o755, (0, 0))
+            .unwrap();
+        for n in 0..600 {
+            filesystem
+                .create_file(&mut folder, format!("file-{n}").as_bytes(), 0o644, (0, 0))
+                .unwrap();
+        }
+        assert_ne!(folder.flags() & 0x1000, 0, "{name}: hashed");
+        for n in (0..600).step_by(3) {
+            filesystem
+                .rename(
+                    &mut folder.clone(),
+                    format!("file-{n}").as_bytes(),
+                    &mut folder,
+                    format!("renamed-{n}").as_bytes(),
+                )
+                .unwrap();
+        }
+        for n in (1..600).step_by(3) {
+            filesystem
+                .remove_file(&mut folder, format!("file-{n}").as_bytes())
+                .unwrap();
+        }
+        for n in 0..600 {
+            let found = |entry: &str| {
+                filesystem
+                    .find(&folder, entry.as_bytes())
+                    .unwrap()
+                    .is_some()
+            };
+            let (file, renamed) = (format!("file-{n}"), format!("renamed-{n}"));
+            assert_eq!(found(&file), n % 3 == 2, "{name}: {file}");
+            assert_eq!(found(&renamed), n % 3 == 0, "{name}: {renamed}");
+        }
+        filesystem.close().unwrap();
+        common::fsck(name, &image);
+        let index = String::from_utf8(common::debugfs(name, &image, "htree /many")).unwrap();
+        assert!(index.contains("Root node dump:"), "{name}: {index}");
+        let listed = String::from_utf8(common::debugfs(name, &image, "ls /many")).unwrap();
+        let names = listed
+            .split_whitespace()
+            .filter(|word| word.contains('-'))
+            .count();
+        assert_eq!(names, 400, "{name}: {listed}");
+    }
+}

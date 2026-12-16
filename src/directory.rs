@@ -40,6 +40,9 @@ pub struct Entry {
 /// An entry as found in a block: its inode, its name, its kind.
 type Found<'a> = (u32, &'a [u8], Option<Kind>);
 
+/// An entry, with the folder's block it's in.
+type Located = (u32, Entry);
+
 /// The smallest entry: 8 bytes before the name, rounded up to 4.
 pub(crate) const fn entry_size(name: usize) -> usize {
     (8 + name + 3) & !3
@@ -106,13 +109,28 @@ impl<D: Disk> Filesystem<D> {
     /// else, or if the index isn't one Linux would use, through all its
     /// blocks, as Linux falls back too.
     pub fn find(&self, directory: &Inode, name: &[u8]) -> Result<Option<Entry>, Error<D::Error>> {
+        Ok(self
+            .find_with_block(directory, name)?
+            .map(|(_, entry)| entry))
+    }
+
+    /// As `find`, with which of the folder's blocks the entry is in, as
+    /// Linux's `__ext4_find_entry` gives its buffer, so it's changed
+    /// there without looking through the others.
+    pub(crate) fn find_with_block(
+        &self,
+        directory: &Inode,
+        name: &[u8],
+    ) -> Result<Option<Located>, Error<D::Error>> {
         self.expect_directory(directory)?;
         if name.is_empty() || name.len() > 255 {
             return Ok(None);
         }
         // `.` and `..` are only in the first block, hashed or not.
         if name == b"." || name == b".." {
-            return self.find_in_block(directory, 0, name);
+            return Ok(self
+                .find_in_block(directory, 0, name)?
+                .map(|found| (0, found)));
         }
         let hashed = self.superblock.features().compat & compat::DIR_INDEX != 0
             && directory.flags() & flags::INDEX != 0;
@@ -121,7 +139,7 @@ impl<D: Disk> Filesystem<D> {
         }
         for number in 0..self.directory_blocks(directory)? {
             if let Some(found) = self.find_in_block(directory, number, name)? {
-                return Ok(Some(found));
+                return Ok(Some((number, found)));
             }
         }
         Ok(None)
@@ -335,7 +353,7 @@ impl<D: Disk> Filesystem<D> {
         &self,
         directory: &Inode,
         name: &[u8],
-    ) -> Result<Option<Option<Entry>>, Error<D::Error>> {
+    ) -> Result<Option<Option<Located>>, Error<D::Error>> {
         let Some(root) = self.directory_block(directory, 0)? else {
             return Ok(None);
         };
@@ -388,8 +406,9 @@ impl<D: Disk> Filesystem<D> {
         }
         loop {
             let leaf = path.last().unwrap();
-            if let Some(found) = self.find_in_block(directory, leaf.pointer(leaf.at), name)? {
-                return Ok(Some(Some(found)));
+            let number = leaf.pointer(leaf.at);
+            if let Some(found) = self.find_in_block(directory, number, name)? {
+                return Ok(Some(Some((number, found))));
             }
             // The next leaf, if its hash continues this one's.
             if !self.next_leaf(directory, &mut path, hash, levels)? {

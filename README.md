@@ -57,8 +57,11 @@ filled by Linux, read by rext4; and what rext4 writes, checked by
    3. ✅ Files' data: written, grown, cut, through extents (2026-12-03).
    4. ✅ New files, folders and symbolic links: entries added, linear and
       hashed folders (2026-12-03); sockets and FIFOs, as `mknod` makes
-      them (2026-12-16).
-   5. ✅ Removing them (2026-12-03).
+      them (2026-12-16); a plain folder made hashed as its one block
+      fills, as Linux's `make_indexed_dir`, so a big one's names are found
+      through its index, not by reading it all (2026-12-16).
+   5. ✅ Removing them; an entry found through the index too (2026-12-03,
+      2026-12-16).
    6. ✅ Renaming, and more names for a file; permissions changed, as
       `chmod` (2026-12-03); times set, as `touch` (2026-12-15).
 6. ✅ The journal: replaying it, then writing through it, each part checked

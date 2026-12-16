@@ -307,6 +307,12 @@ impl Superblock {
         [0, 1, 2, 3].map(|word| self.u32_at(0xec + 4 * word))
     }
 
+    /// The hash new hashed folders' names are sorted by,
+    /// `s_def_hash_version`, at 0xfc: 0 legacy, 1 half MD4, 2 TEA.
+    pub fn default_hash(&self) -> u8 {
+        self.raw[0xfc]
+    }
+
     /// Whether names' bytes are hashed unsigned, as on the ARM machine
     /// that made it, say: `s_flags`' bit 0x2; else signed, bit 0x1, as on
     /// x86, which Linux takes when neither is set.

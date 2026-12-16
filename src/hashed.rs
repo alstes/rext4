@@ -4,7 +4,8 @@
 //! as `do_split`, the upper half moved to a new block at the folder's
 //! end, and the index told; if the index's block is full too, it's split
 //! first, or, if every level up is, the index gets a level more, and it
-//! all starts again.
+//! all starts again. A plain folder whose one block is full is made
+//! hashed first, as Linux's `make_indexed_dir`.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -91,6 +92,97 @@ impl<D: Writable> Filesystem<D> {
                 kind,
             );
         }
+    }
+
+    /// Plain folder `directory`, whose one block, `block`, is full, made
+    /// hashed, as Linux's `make_indexed_dir`: the entries after `.` and
+    /// `..` moved to a new block, the second; the first, the index's root,
+    /// `..` taking the rest of it, then the index's information, its hash
+    /// the filesystem's default, and one entry, for the second block; then
+    /// that block split in two by hash, as a full one is, and the new
+    /// entry, `name`, for `inode`, of `kind`, added to its half.
+    pub(crate) fn make_indexed(
+        &mut self,
+        directory: &mut Inode,
+        mut block: Vec<u8>,
+        name: &[u8],
+        inode: u32,
+        kind: Kind,
+    ) -> Result<(), Error<D::Error>> {
+        let block_size = block.len();
+        let end = self.entries_end();
+        // `.`, then `..`, each where Linux puts them.
+        let dot = self.entry_length(&block, 0)?;
+        let dot_dot = self.entry_length(&block, dot)?;
+        let after = dot + dot_dot;
+        if &block[8..8 + usize::from(block[6])] != b"."
+            || &block[dot + 8..dot + 8 + usize::from(block[dot + 6])] != b".."
+            || after >= end
+        {
+            return Err(Error::Corrupt("a folder's first block"));
+        }
+        // The rest, as they are, at the start of a new block; its last
+        // entry reaching to its end, which is `after` bytes further.
+        let mut leaf = vec![0; block_size];
+        leaf[..end - after].copy_from_slice(&block[after..end]);
+        let mut at = 0;
+        loop {
+            let length = self.entry_length(&leaf, at)?;
+            if at + length >= end - after {
+                let kept = crate::create::record_length_kept(end - at, block_size);
+                leaf[at + 4..at + 6].copy_from_slice(&kept.to_le_bytes());
+                break;
+            }
+            at += length;
+        }
+        self.seal_entries_block(directory, &mut leaf);
+        // The root: `.` as it was, 12 bytes; `..` to the block's end.
+        let dot_size = entry_size(1);
+        block[4..6].copy_from_slice(&(dot_size as u16).to_le_bytes());
+        let rest = crate::create::record_length_kept(block_size - dot_size, block_size);
+        block[dot_size + 4..dot_size + 6].copy_from_slice(&rest.to_le_bytes());
+        if dot != dot_size {
+            block.copy_within(dot..dot + entry_size(2), dot_size);
+        }
+        block[dot_size * 2..].fill(0);
+        // The index's information: none reserved, the hash, its length,
+        // no levels below; then its first entry, room and count, for
+        // block 1.
+        let algorithm = self.superblock.default_hash();
+        block[0x18..0x1c].fill(0);
+        block[0x1c] = algorithm;
+        block[0x1d] = 8;
+        block[0x1e] = 0;
+        block[0x1f] = 0;
+        let start = 0x20;
+        let tail = if self.superblock.has_metadata_checksums() {
+            INDEX_TAIL
+        } else {
+            0
+        };
+        let room = (block_size - start - tail) / INDEX_ENTRY;
+        block[start..start + 2].copy_from_slice(&(room as u16).to_le_bytes());
+        block[start + 4..start + 8].copy_from_slice(&1_u32.to_le_bytes());
+        let mut root = Frame {
+            number: 0,
+            block,
+            start,
+            count: 0,
+            room,
+            at: 0,
+        };
+        root.set_count(1);
+        directory.set_flags(directory.flags() | crate::inode::flags::INDEX);
+        self.add_block(directory, &leaf)?;
+        self.write_index(directory, &mut root)?;
+        self.write_inode(directory)?;
+        let algorithm = match algorithm {
+            0 => Algorithm::Legacy,
+            1 => Algorithm::HalfMd4,
+            _ => Algorithm::Tea,
+        };
+        let hash = self.name_hash(algorithm, name);
+        self.split_leaf(directory, &mut [root], 1, leaf, hash, name, inode, kind)
     }
 
     /// A name's hash, as the folder's index sorts them.

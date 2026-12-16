@@ -103,22 +103,22 @@ impl<D: Writable> Filesystem<D> {
 
     /// Take `name`'s entry out of folder `directory`, as Linux's
     /// `ext4_generic_delete_entry`: its space joined to the entry before
-    /// it, or, first in its block, its inode 0. Each block is looked
-    /// through, a hashed folder's too, which is slower than through its
-    /// index, but finds it all the same. The folder changed now.
+    /// it, or, first in its block, its inode 0. Its block found as `find`
+    /// finds it, a hashed folder's through its index. The folder changed
+    /// now.
     pub(crate) fn delete_entry(
         &mut self,
         directory: &mut Inode,
         name: &[u8],
     ) -> Result<(), Error<D::Error>> {
         let end = self.entries_end();
-        for number in 0..self.directory_blocks(directory)? {
+        let Some((number, _)) = self.find_with_block(directory, name)? else {
+            return Err(Error::NotFound);
+        };
+        {
             let Some(mut block) = self.directory_block(directory, number)? else {
-                continue;
+                return Err(Error::NotFound);
             };
-            if self.is_index_block(directory, number, &block) {
-                continue;
-            }
             self.check_entries_block(directory, &block)?;
             let (mut at, mut before) = (0, None);
             while at < end {

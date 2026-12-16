@@ -210,13 +210,13 @@ impl<D: Writable> Filesystem<D> {
     ) -> Result<(), Error<D::Error>> {
         let end = self.entries_end();
         let with_kinds = self.superblock.features().incompat & incompat::FILETYPE != 0;
-        for number in 0..self.directory_blocks(directory)? {
+        let Some((number, _)) = self.find_with_block(directory, name)? else {
+            return Err(Error::NotFound);
+        };
+        {
             let Some(mut block) = self.directory_block(directory, number)? else {
-                continue;
+                return Err(Error::NotFound);
             };
-            if self.is_index_block(directory, number, &block) {
-                continue;
-            }
             self.check_entries_block(directory, &block)?;
             let mut at = 0;
             while at < end {

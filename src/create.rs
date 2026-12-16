@@ -471,13 +471,21 @@ impl<D: Writable> Filesystem<D> {
             return self.add_hashed_entry(directory, name, inode, kind);
         }
         let end = self.entries_end();
-        for number in 0..self.directory_blocks(directory)? {
+        let blocks = self.directory_blocks(directory)?;
+        for number in 0..blocks {
             let Some(mut block) = self.directory_block(directory, number)? else {
                 continue;
             };
             self.check_entries_block(directory, &block)?;
             if self.add_to_block(&mut block, name, inode, kind)? {
                 return self.write_entries_block(directory, number, &mut block);
+            }
+            // Its one block full: hashed from now on, with `dir_index`,
+            // as Linux's `ext4_add_entry` makes it.
+            if blocks == 1
+                && self.superblock.features().compat & crate::features::compat::DIR_INDEX != 0
+            {
+                return self.make_indexed(directory, block, name, inode, kind);
             }
         }
         let mut block = vec![0; self.superblock.block_size() as usize];
