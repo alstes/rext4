@@ -3,7 +3,7 @@
 
 mod common;
 
-use rext4::{Clock, Error, Filesystem, Timestamp};
+use rext4::{Clock, Error, Filesystem, Kind, Timestamp};
 
 /// The time the tests write at: 2026-12-03 12:00 UTC.
 const NOW: i64 = 1_796_299_200;
@@ -325,6 +325,61 @@ fn made() {
         (0o640, 1000, 1000)
     );
     assert_eq!(new.created().unwrap().seconds, NOW);
+}
+
+/// A socket's inode, as `bind` to a path makes one, and a FIFO's, as
+/// `mkfifo`: Linux reads their kinds, `fsck.ext4` finds nothing wrong,
+/// and one removed is given back. A device's isn't written yet.
+#[test]
+fn special() {
+    let mut image = common::image("plain");
+    let mut filesystem = Filesystem::open_to_write(&mut image[..], clock()).unwrap();
+    let mut folder = filesystem.resolve(b"/folder", true).unwrap();
+    let free = filesystem.superblock().free_inodes();
+    let socket = filesystem
+        .create_special(&mut folder, b"socket", Kind::Socket, 0o755, (0, 0))
+        .unwrap();
+    filesystem
+        .create_special(&mut folder, b"fifo", Kind::Fifo, 0o644, (1000, 100))
+        .unwrap();
+    filesystem
+        .create_special(&mut folder, b"gone", Kind::Socket, 0o777, (0, 0))
+        .unwrap();
+    filesystem.remove_file(&mut folder, b"gone").unwrap();
+    assert_eq!(
+        filesystem
+            .create_special(&mut folder, b"socket", Kind::Socket, 0o755, (0, 0))
+            .err(),
+        Some(Error::Exists)
+    );
+    assert_eq!(
+        filesystem
+            .create_special(&mut folder, b"tty", Kind::CharacterDevice, 0o600, (0, 0))
+            .err(),
+        Some(Error::NotWritable("device nodes"))
+    );
+    assert_eq!(filesystem.superblock().free_inodes(), free - 2);
+    assert_eq!((socket.size(), socket.links()), (0, 1));
+    filesystem.close().unwrap();
+
+    let image = checked("special", image, &[]);
+    let filesystem = Filesystem::open(&image[..]).unwrap();
+    for (name, kind) in [("socket", Kind::Socket), ("fifo", Kind::Fifo)] {
+        let path = format!("/folder/{name}");
+        let inode = filesystem.resolve(path.as_bytes(), false).unwrap();
+        assert_eq!(inode.kind(), Some(kind), "{name}");
+    }
+    assert_eq!(
+        filesystem.resolve(b"/folder/gone", false).err(),
+        Some(Error::NotFound)
+    );
+    // debugfs's listing: each entry's inode, mode, owner and name.
+    let listing = common::debugfs("special", &image, "ls -p /folder");
+    let listing = String::from_utf8_lossy(&listing);
+    for line in ["/140755/0/0/socket/", "/010644/1000/100/fifo/"] {
+        assert!(listing.contains(line), "{line} in {listing}");
+    }
+    assert!(!listing.contains("/gone/"), "gone in {listing}");
 }
 
 /// 300 files in a new folder: it grows block by block, plain, and each

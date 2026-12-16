@@ -13,8 +13,9 @@
 //! replayed first ([`Filesystem::recover`]), and each change written
 //! through it, a transaction: files' data written ([`Filesystem::write_at`]) and
 //! cut or grown ([`Filesystem::set_len`]), through extents; new files,
-//! folders and symbolic links ([`Filesystem::create_file`],
-//! [`Filesystem::create_directory`], [`Filesystem::create_symlink`]),
+//! folders, symbolic links, sockets and FIFOs ([`Filesystem::create_file`],
+//! [`Filesystem::create_directory`], [`Filesystem::create_symlink`],
+//! [`Filesystem::create_special`]),
 //! removed ([`Filesystem::remove_file`],
 //! [`Filesystem::remove_directory`]), renamed ([`Filesystem::rename`])
 //! and given more names ([`Filesystem::link`]).

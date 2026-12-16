@@ -1,6 +1,7 @@
-//! New files, folders and symbolic links, as Linux's `ext4_create`,
-//! `ext4_mkdir` and `ext4_symlink` make them: an inode taken and filled
-//! in, then an entry for it added to its folder.
+//! New files, folders, symbolic links, sockets and FIFOs, as Linux's
+//! `ext4_create`, `ext4_mkdir`, `ext4_symlink` and `ext4_mknod` make
+//! them: an inode taken and filled in, then an entry for it added to its
+//! folder.
 //!
 //! An entry goes in the first block of the folder with room for it: in
 //! an entry's unused space, the entry made shorter, or in an entry
@@ -183,6 +184,46 @@ impl<D: Writable> Filesystem<D> {
             inode.set_size(target.len() as u64);
             self.write_inode(&mut inode)?;
             self.add_entry(parent, name, inode.number(), Kind::Symlink)
+        })();
+        self.undo_if_failed(made, inode)
+    }
+
+    /// A new socket's or FIFO's inode, `name`, in folder `parent`, as
+    /// Linux's `ext4_mknod` makes one for `bind` to a path, or `mkfifo`:
+    /// no data, and no extent tree, which `__ext4_new_inode` makes for
+    /// files, folders and links only; its 60 bytes zero, which hold a
+    /// device's number, and a socket's or FIFO's has none. A device's
+    /// isn't written yet: `NotWritable`.
+    pub fn create_special(
+        &mut self,
+        parent: &mut Inode,
+        name: &[u8],
+        kind: Kind,
+        permissions: u16,
+        owner: (u32, u32),
+    ) -> Result<Inode, Error<D::Error>> {
+        if !matches!(kind, Kind::Socket | Kind::Fifo) {
+            return Err(Error::NotWritable("device nodes"));
+        }
+        self.transaction_taking(|filesystem| {
+            filesystem.create_special_now(parent, name, kind, permissions, owner)
+        })
+    }
+
+    /// What `create_special` does, the change not yet committed.
+    fn create_special_now(
+        &mut self,
+        parent: &mut Inode,
+        name: &[u8],
+        kind: Kind,
+        permissions: u16,
+        owner: (u32, u32),
+    ) -> Result<Inode, Error<D::Error>> {
+        self.check_new_name(parent, name)?;
+        let mut inode = self.new_inode(parent, kind, permissions, owner, 1)?;
+        let made = (|| {
+            self.write_inode(&mut inode)?;
+            self.add_entry(parent, name, inode.number(), kind)
         })();
         self.undo_if_failed(made, inode)
     }

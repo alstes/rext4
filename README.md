@@ -56,7 +56,8 @@ filled by Linux, read by rext4; and what rext4 writes, checked by
       (2026-12-03).
    3. ✅ Files' data: written, grown, cut, through extents (2026-12-03).
    4. ✅ New files, folders and symbolic links: entries added, linear and
-      hashed folders (2026-12-03).
+      hashed folders (2026-12-03); sockets and FIFOs, as `mknod` makes
+      them (2026-12-16).
    5. ✅ Removing them (2026-12-03).
    6. ✅ Renaming, and more names for a file; permissions changed, as
       `chmod` (2026-12-03); times set, as `touch` (2026-12-15).
