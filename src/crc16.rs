@@ -6,8 +6,10 @@
 /// first.
 const POLYNOMIAL: u16 = 0xa001;
 
-/// Each byte's effect on the CRC, worked out when compiling.
-const TABLE: [u16; 256] = {
+/// Each byte's effect on the CRC, worked out when compiling: a `static`,
+/// so it's never copied, as a `const` array indexed in an unoptimized
+/// build is, whole, at each byte.
+static TABLE: [u16; 256] = {
     let mut table = [0; 256];
     let mut byte = 0;
     while byte < 256 {
